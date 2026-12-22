@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Engine self-test: tapecut_selftest <work dir>
+// File formats, sample-rate conversion, editing, effects, and the parallel export.
+
+#include "core/AudioFile.h"
+#include "core/Exporter.h"
+#include "core/Project.h"
+#include "core/Source.h"
+#include "core/Timeline.h"
+#include "dsp/Analysis.h"
+#include "dsp/Chain.h"
+#include "dsp/Fft.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QElapsedTimer>
+
+#include <cmath>
+#include <cstdio>
+#include <numbers>
+#include <random>
+
+using namespace tc;
+
+static int g_failed = 0;
+static void check(bool ok, const char* what, double value = 0)
+{
+    std::printf("%s  %s  (%g)\n", ok ? "PASS" : "FAIL", what, value);
+    if (!ok)
+        ++g_failed;
+}
+
+static std::vector<float> sine(int rate, int ch, double seconds, double hz, double amp)
+{
+    const int64_t n = int64_t(seconds * rate);
+    std::vector<float> v(size_t(n * ch));
+    for (int64_t i = 0; i < n; ++i)
+        for (int c = 0; c < ch; ++c)
+            v[size_t(i * ch + c)] = float(amp * std::sin(2 * std::numbers::pi * hz * (c + 1) * i / rate));
+    return v;
+}
+
+static bool writeFile(const QString& path, const WriteFormat& f, const std::vector<float>& data)
+{
+    QString err;
+    auto w = createWriter(path, f, &err);
+    if (!w) {
+        std::printf("  writer: %s\n", qPrintable(err));
+        return false;
+    }
+    return w->write(data.data(), int64_t(data.size()) / f.channels) && w->finish();
+}
+
+static std::vector<float> readAll(const QString& path, AudioInfo* info)
+{
+    QString err;
+    auto r = openAudio(path, &err);
+    if (!r) {
+        std::printf("  reader: %s\n", qPrintable(err));
+        return {};
+    }
+    *info = r->info();
+    std::vector<float> all, buf(size_t(4096 * info->channels));
+    int64_t got;
+    while ((got = r->read(buf.data(), 4096)) > 0)
+        all.insert(all.end(), buf.begin(), buf.begin() + got * info->channels);
+    return all;
+}
+
+// Frequency of the strongest bin of a mono signal.
+static double peakFrequency(const float* x, int stride, int64_t n, int rate)
+{
+    int size = 1;
+    while (size * 2 <= n && size < 65536)
+        size *= 2;
+    Fft fft(size);
+    std::vector<double> in(static_cast<size_t>(size));
+    for (int i = 0; i < size; ++i)
+        in[size_t(i)] = x[i * stride] * (0.5 - 0.5 * std::cos(2 * std::numbers::pi * i / size));
+    std::vector<std::complex<double>> bins(size_t(size / 2 + 1));
+    fft.forwardReal(in.data(), bins.data());
+    int best = 1;
+    for (int k = 1; k <= size / 2; ++k)
+        if (std::abs(bins[size_t(k)]) > std::abs(bins[size_t(best)]))
+            best = k;
+    return double(best) * rate / size;
+}
+
+int main(int argc, char** argv)
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    QCoreApplication app(argc, argv);
+    const QString work = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QDir::temp().filePath(QStringLiteral("tapecut-selftest"));
+    QDir(work).removeRecursively();
+    QDir().mkpath(work);
+    const QString cache = QDir(work).filePath(QStringLiteral("cache"));
+    std::printf("work: %s\n", qPrintable(work));
+
+    // ---- 1. WAV / AIFF round trips
+    for (int type = 0; type < 2; ++type) {
+        for (int fmt = 0; fmt < 4; ++fmt) {
+            for (int ch = 1; ch <= 2; ++ch) {
+                WriteFormat f;
+                f.type = type == 0 ? FileType::Wav : FileType::Aiff;
+                f.sampleRate = type == 0 ? 96000 : 44100;
+                f.channels = ch;
+                f.sampleFormat = SampleFormat(fmt);
+                f.dither = false;
+                const auto data = sine(f.sampleRate, ch, 0.5, 997, 0.7);
+                const QString path = QDir(work).filePath(QStringLiteral("rt_%1_%2_%3.%4").arg(type).arg(fmt).arg(ch).arg(type == 0 ? u"wav" : u"aif"));
+                const bool written = writeFile(path, f, data);
+                AudioInfo info;
+                const auto back = readAll(path, &info);
+                double maxErr = 0;
+                for (size_t i = 0; i < std::min(back.size(), data.size()); ++i)
+                    maxErr = std::max(maxErr, double(std::abs(back[i] - data[i])));
+                const double lsb = fmt == 0 ? 1.0 / 32768 : fmt == 1 ? 1.0 / 8388608 : fmt == 2 ? 1.0 / 2147483648.0 : 0.0;
+                const bool ok = written && back.size() == data.size() && info.sampleRate == f.sampleRate && info.channels == ch &&
+                                info.bits == bitsOf(f.sampleFormat) && info.floatSamples == (fmt == 3) && maxErr <= lsb * 0.51 + 1e-9;
+                char name[96];
+                std::snprintf(name, sizeof name, "%s %s %dch round trip (max error)", type == 0 ? "WAV" : "AIFF",
+                              qPrintable(sampleFormatName(f.sampleFormat)), ch);
+                check(ok, name, maxErr);
+            }
+        }
+    }
+
+    // ---- 2. MP3 write and read (gapless length)
+    for (int rate : {44100, 48000}) {
+        WriteFormat f;
+        f.type = FileType::Mp3;
+        f.sampleRate = rate;
+        f.channels = 2;
+        f.mp3Kbps = 320;
+        const auto data = sine(rate, 2, 3.0, 1000, 0.5);
+        const QString path = QDir(work).filePath(QStringLiteral("t%1.mp3").arg(rate));
+        const bool written = writeFile(path, f, data);
+        AudioInfo info;
+        const auto back = readAll(path, &info);
+        const int64_t frames = int64_t(back.size()) / 2;
+        const double freq = back.size() > 40000 ? peakFrequency(back.data() + 20000, 2, frames - 10000, rate) : 0;
+        check(written && info.sampleRate == rate && std::abs(frames - int64_t(data.size() / 2)) <= 2 && std::abs(freq - 1000) < 5,
+              rate == 44100 ? "MP3 44.1 kHz 320k: written, read back, exact length, 1 kHz" : "MP3 48 kHz 320k: written, read back, exact length, 1 kHz",
+              double(frames - int64_t(data.size() / 2)));
+        f.mp3Vbr = true;
+        f.channels = 1;
+        const auto mono = sine(rate, 1, 2.0, 440, 0.5);
+        const QString vpath = QDir(work).filePath(QStringLiteral("v%1.mp3").arg(rate));
+        const bool vw = writeFile(vpath, f, mono);
+        AudioInfo vi;
+        const auto vback = readAll(vpath, &vi);
+        check(vw && vi.channels == 1 && std::abs(int64_t(vback.size()) - int64_t(mono.size())) <= 2, "MP3 VBR mono: written and read back", double(vback.size()));
+    }
+
+    // ---- 3. Sources: cache and sample-rate conversion (44.1 kHz file into a 48 kHz project)
+    SourcePtr src441, src48;
+    {
+        WriteFormat f;
+        f.sampleRate = 44100;
+        f.sampleFormat = SampleFormat::Float32;
+        const auto data = sine(44100, 2, 4.0, 1000, 0.5);
+        const QString path = QDir(work).filePath(QStringLiteral("src441.wav"));
+        writeFile(path, f, data);
+        QString err;
+        QElapsedTimer t;
+        t.start();
+        auto s = loadSource(path, 48000, cache, {}, &err);
+        const double ms = double(t.elapsed());
+        const double freq = s ? peakFrequency(s->samples() + 48000 * 2, 2, s->frames - 96000, 48000) : 0;
+        check(s && std::abs(s->frames - 192000) <= 2 && std::abs(freq - 1000) < 2, "44.1 kHz file into a 48 kHz project: length and pitch", freq);
+        std::printf("      (resampled 4 s stereo in %.0f ms)\n", ms);
+        // Level stays the same after conversion
+        float pk = 0;
+        if (s) for (int64_t i = 10000; i < s->frames - 10000; ++i) pk = std::max(pk, std::abs(s->samples()[i * 2]));
+        check(std::abs(pk - 0.5f) < 0.005f, "resampled level", pk);
+        t.restart();
+        auto again = loadSource(path, 48000, cache, {}, &err);
+        check(again && again->frames == (s ? s->frames : -1) && t.elapsed() < 500, "second load comes from the cache (ms)", double(t.elapsed()));
+        src441 = s;
+    }
+    {
+        WriteFormat f;
+        f.sampleRate = 48000;
+        f.sampleFormat = SampleFormat::Float32;
+        std::mt19937 rng(7);
+        std::normal_distribution<float> nd(0.0f, 0.2f);
+        std::vector<float> data(size_t(48000 * 20 * 2));
+        for (size_t i = 0; i < data.size(); i += 2) {
+            const double t = double(i / 2) / 48000.0;
+            const float music = float(0.4 * std::sin(2 * std::numbers::pi * 220 * t) * (0.6 + 0.4 * std::sin(2 * std::numbers::pi * 0.5 * t)));
+            data[i] = music + nd(rng) * 0.3f;
+            data[i + 1] = music * 0.8f + nd(rng) * 0.3f;
+        }
+        const QString path = QDir(work).filePath(QStringLiteral("src48.wav"));
+        writeFile(path, f, data);
+        QString err;
+        src48 = loadSource(path, 48000, cache, {}, &err);
+        check(src48 && src48->frames == 48000 * 20, "48 kHz file into a 48 kHz project: exact copy", src48 ? double(src48->frames) : 0);
+    }
+    if (!src48 || !src441) {
+        std::printf("cannot continue\n");
+        return 1;
+    }
+    auto s48 = std::const_pointer_cast<Source>(src48);
+    s48->id = 1;
+    auto s441 = std::const_pointer_cast<Source>(src441);
+    s441->id = 2;
+    SourceMap sources{{1, src48}, {2, src441}};
+
+    // ---- 4. Editing
+    {
+        ClipList clips{Clip{1, 0, src48->frames}};
+        erase(clips, 48000, 96000);
+        check(totalLength(clips) == src48->frames - 48000 && clips.size() == 2, "delete a range: length and pieces", double(clips.size()));
+        const ClipList piece = extract(clips, 0, 24000);
+        insert(clips, 24000, piece);
+        check(totalLength(clips) == src48->frames - 24000, "copy and paste: length", double(totalLength(clips)));
+        ClipList joined{Clip{1, 0, 48000}, Clip{1, 48000, 48000}};
+        mergeAdjacent(joined);
+        check(joined.size() == 1 && joined[0].length == 96000, "pieces that continue each other are joined", double(joined.size()));
+
+        // A delete with no join treatment, then rendering: samples come from the right places
+        ClipList c2{Clip{1, 0, src48->frames}};
+        erase(c2, 1000, 2000);
+        RenderPlan plan(c2, sources, FadeShape::EqualPower);
+        std::vector<float> L(4000), R(4000);
+        plan.render(0, 4000, L.data(), R.data());
+        check(L[999] == src48->sample(999, 0) && L[1000] == src48->sample(2000, 0) && R[1500] == src48->sample(2500, 1),
+              "render after a delete reads the right samples");
+
+        // Fades: zero at the edges, full in the middle
+        Clip fc{1, 0, 48000};
+        fc.fadeIn = fc.fadeOut = 4800;
+        fc.fadeInShape = fc.fadeOutShape = FadeShape::Linear;
+        ClipList c3{fc};
+        RenderPlan p3(c3, sources, FadeShape::EqualPower);
+        check(p3.gainAt(0, 0) == 0.0 && std::abs(p3.gainAt(0, 2400) - 0.5) < 1e-3 && p3.gainAt(0, 24000) == 1.0 && p3.gainAt(0, 47999) == 0.0,
+              "fade in / fade out gains", p3.gainAt(0, 2400));
+
+        // Crossfade: equal power at the join, gains move smoothly
+        ClipList c4{Clip{1, 0, 48000}, Clip{1, 96000, 48000}};
+        c4[1].xfade = 960;
+        RenderPlan p4(c4, sources, FadeShape::EqualPower);
+        const double ga = p4.gainAt(0, 48000), gb = p4.gainAt(1, 48000);
+        check(p4.items()[0].post == 480 && p4.items()[1].pre == 480 && std::abs(ga * ga + gb * gb - 1.0) < 1e-3,
+              "crossfade: overlap and equal power at the join", ga * ga + gb * gb);
+        JoinSettings js;
+        js.mode = JoinMode::Fades;
+        js.frames = 480;
+        ClipList c5{Clip{1, 0, src48->frames}};
+        erase(c5, 48000, 96000);
+        treatJoin(c5, 48000, js);
+        check(c5[0].fadeOut == 480 && c5[1].fadeIn == 480, "cut with fade out / fade in at the join");
+
+        // A fade-in over three clips is one smooth curve, and splitting inside it changes nothing.
+        ClipList c6{Clip{1, 0, 10000}, Clip{1, 20000, 10000}, Clip{1, 40000, 10000}};
+        fadeInRange(c6, 5000, 25000, FadeShape::Linear);
+        RenderPlan p6(c6, sources, FadeShape::EqualPower);
+        const auto gainAtT = [](const RenderPlan& p, int64_t t) {
+            for (int i = 0; i < int(p.items().size()); ++i)
+                if (t >= p.items()[size_t(i)].start && t < p.items()[size_t(i)].start + p.items()[size_t(i)].length)
+                    return p.gainAt(i, t);
+            return -1.0;
+        };
+        bool smooth = true;
+        for (int64_t t = 5000; t < 25000; t += 250)
+            smooth = smooth && std::abs(gainAtT(p6, t) - double(t - 5000) / 20000.0) < 1e-9;
+        ClipList c7 = c6;
+        splitAt(c7, 17777);
+        RenderPlan p7(c7, sources, FadeShape::EqualPower);
+        bool same = true;
+        for (int64_t t = 0; t < 30000; t += 111)
+            same = same && gainAtT(p6, t) == gainAtT(p7, t);
+        mergeAdjacent(c7);
+        RenderPlan p7m(c7, sources, FadeShape::EqualPower);
+        for (int64_t t = 0; t < 30000; t += 111)
+            same = same && gainAtT(p6, t) == gainAtT(p7m, t);
+        check(smooth && same && c7.size() < c6.size() + 1, "fade over several clips: one curve, unchanged by split and merge", double(c7.size()));
+        ClipList c8{Clip{1, 0, 48000}};
+        fadeOutRange(c8, 30000, 48000, FadeShape::Linear);
+        RenderPlan p8(c8, sources, FadeShape::EqualPower);
+        check(std::abs(gainAtT(p8, 39000) - 0.5) < 1e-3 && gainAtT(p8, 29999) == 1.0, "fade out over a range", gainAtT(p8, 39000));
+    }
+
+    // ---- 5. Effects
+    const int rate = 48000;
+    {
+        // Everything off: the output is the input, delayed by the fixed latency, bit for bit.
+        ClipList clips{Clip{1, 0, src48->frames}};
+        RenderPlan plan(clips, sources, FadeShape::EqualPower);
+        auto params = std::make_shared<ChainParams>();
+        int ch = 0;
+        const auto out = renderRange(plan, params, rate, 48000, 96000, 0, &ch);
+        bool same = out.size() == 96000;
+        for (int64_t i = 0; same && i < 48000; ++i)
+            same = out[size_t(i * 2)] == src48->sample(48000 + i, 0) && out[size_t(i * 2 + 1)] == src48->sample(48000 + i, 1);
+        check(same, "effects off: output identical to the source (non-destructive)");
+
+        // Polarity and mono
+        auto pinv = std::make_shared<ChainParams>();
+        pinv->invertL = true;
+        const auto outInv = renderRange(plan, pinv, rate, 48000, 48100, 0, &ch);
+        check(outInv[0] == -src48->sample(48000, 0) && outInv[1] == src48->sample(48000, 1), "polarity invert of L only");
+        auto pmono = std::make_shared<ChainParams>();
+        pmono->outChannels = 1;
+        const auto outMono = renderRange(plan, pmono, rate, 48000, 48100, 0, &ch);
+        check(ch == 1 && std::abs(outMono[0] - 0.5f * (src48->sample(48000, 0) + src48->sample(48000, 1))) < 1e-7f, "2CH to 1CH mix");
+        pmono->monoMode = MonoMode::Right;
+        pmono->invertMono = true;
+        const auto outR = renderRange(plan, pmono, rate, 48000, 48100, 0, &ch);
+        check(outR[5] == -src48->sample(48005, 1), "1CH from R with polarity invert");
+
+        // EQ response
+        ChainParams eq;
+        eq.eqOn = true;
+        eq.eq[2] = {true, EqType::Peak, 1000.0, 6.0, 1.0, 12};
+        check(std::abs(eqResponseDb(eq, rate, 1000.0) - 6.0) < 0.01 && std::abs(eqResponseDb(eq, rate, 50.0)) < 0.2, "EQ peak +6 dB at 1 kHz", eqResponseDb(eq, rate, 1000.0));
+        eq.eq[0] = {true, EqType::HighPass, 100.0, 0.0, 0.707, 24};
+        check(std::abs(eqResponseDb(eq, rate, 100.0) + 3.01) < 0.1 && eqResponseDb(eq, rate, 25.0) < -45, "EQ high-pass 24 dB/oct", eqResponseDb(eq, rate, 25.0));
+
+        // Limiter: never above the ceiling
+        auto plim = std::make_shared<ChainParams>();
+        plim->limOn = true;
+        plim->limCeilingDb = -1.0;
+        plim->masterGainDb = 12.0;
+        const auto outLim = renderRange(plan, plim, rate, 0, src48->frames, 0, &ch);
+        float pk = 0;
+        for (float v : outLim) pk = std::max(pk, std::abs(v));
+        check(20 * std::log10(pk) <= -1.0 + 1e-4, "limiter: peak stays under -1 dBFS with +12 dB drive", 20 * std::log10(pk));
+
+        // Compressor static curve
+        ChainParams cp;
+        cp.compThresholdDb = -20;
+        cp.compRatio = 4;
+        cp.compKneeDb = 0;
+        check(std::abs(compCurveDb(cp, 0.0) - (-15.0)) < 1e-9 && compCurveDb(cp, -30) == -30, "compressor curve 4:1 above -20 dB", compCurveDb(cp, 0.0));
+
+        // Noise reduction: learned from the noise, lowers it
+        ClipList noiseOnly{Clip{-1, 0, 48000}}; // silence placeholder
+        (void)noiseOnly;
+        std::vector<float> noise(size_t(48000 * 6 * 2));
+        {
+            std::mt19937 rng(3);
+            std::normal_distribution<float> nd(0.0f, 0.05f);
+            for (float& v : noise) v = nd(rng);
+            WriteFormat f;
+            f.sampleFormat = SampleFormat::Float32;
+            writeFile(QDir(work).filePath(QStringLiteral("noise.wav")), f, noise);
+            QString err;
+            auto ns = std::const_pointer_cast<Source>(loadSource(QDir(work).filePath(QStringLiteral("noise.wav")), 48000, cache, {}, &err));
+            ns->id = 3;
+            SourceMap sm{{3, ns}};
+            RenderPlan np(ClipList{Clip{3, 0, ns->frames}}, sm, FadeShape::EqualPower);
+            auto pn = std::make_shared<ChainParams>();
+            pn->nrProfile = learnNoiseProfile(np, *pn, rate, 0, 48000 * 2);
+            pn->nrFftSize = nrFftSizeFor(rate);
+            pn->nrOn = true;
+            pn->nrReductionDb = 20;
+            const auto outN = renderRange(np, pn, rate, 48000 * 3, 48000 * 5, 48000, &ch);
+            double eIn = 0, eOut = 0;
+            for (int64_t i = 0; i < 96000 * 2; ++i) {
+                eIn += double(ns->samples()[48000 * 3 * 2 + i]) * ns->samples()[48000 * 3 * 2 + i];
+                eOut += double(outN[size_t(i)]) * outN[size_t(i)];
+            }
+            const double red = 10 * std::log10(eIn / std::max(eOut, 1e-30));
+            check(pn->nrProfile.size() == size_t(nrFftSizeFor(rate) / 2 + 1) && red > 15.0, "noise reduction lowers learned noise (dB)", red);
+            // and keeps a tone well above the noise
+            auto auto_profile = learnNoiseProfile(np, *pn, rate, 0, 0);
+            check(!auto_profile.empty(), "noise profile found automatically");
+        }
+    }
+
+    // ---- 6. Parallel export = single pass, with every effect on
+    {
+        ClipList clips{Clip{1, 0, src48->frames}, Clip{2, 0, src441->frames}, Clip{1, 0, src48->frames}};
+        clips[1].xfade = 2400;
+        clips[2].fadeOut = 48000;
+        auto plan = std::make_shared<RenderPlan>(clips, sources, FadeShape::EqualPower);
+        auto params = std::make_shared<ChainParams>();
+        params->nrOn = true;
+        params->nrFftSize = nrFftSizeFor(rate);
+        params->nrProfile = learnNoiseProfile(*plan, *params, rate, 0, 0);
+        params->gateOn = true;
+        params->gateThresholdDb = -30;
+        params->eqOn = true;
+        params->eq[2] = {true, EqType::Peak, 300.0, 4.0, 1.0, 12};
+        params->compOn = true;
+        params->limOn = true;
+        params->masterGainDb = 6;
+
+        ExportJob job;
+        job.plan = plan;
+        job.params = params;
+        job.projectRate = rate;
+        job.from = 0;
+        job.to = plan->length();
+        WriteFormat wf;
+        wf.sampleFormat = SampleFormat::Float32;
+        job.targets = {{QDir(work).filePath(QStringLiteral("single.wav")), wf}};
+        job.singlePass = true;
+        const ExportResult r1 = runExport(job, nullptr, nullptr);
+        job.singlePass = false;
+        job.threads = 8;
+        WriteFormat mp3;
+        mp3.type = FileType::Mp3;
+        job.targets = {{QDir(work).filePath(QStringLiteral("parallel.wav")), wf}, {QDir(work).filePath(QStringLiteral("parallel.mp3")), mp3}};
+        const ExportResult r2 = runExport(job, nullptr, nullptr);
+        AudioInfo i1, i2, i3;
+        const auto a = readAll(QDir(work).filePath(QStringLiteral("single.wav")), &i1);
+        const auto b = readAll(QDir(work).filePath(QStringLiteral("parallel.wav")), &i2);
+        const auto m = readAll(QDir(work).filePath(QStringLiteral("parallel.mp3")), &i3);
+        double maxDiff = 0;
+        for (size_t i = 0; i < std::min(a.size(), b.size()); ++i)
+            maxDiff = std::max(maxDiff, double(std::abs(a[i] - b[i])));
+        const double diffDb = maxDiff > 0 ? 20 * std::log10(maxDiff) : -999;
+        check(r1.ok && r2.ok && a.size() == b.size() && a.size() == size_t(plan->length() * 2) && diffDb < -90,
+              "parallel export equals single pass (max difference dBFS)", diffDb);
+        check(i3.frames == plan->length(), "same render written to MP3 at once (length)", double(i3.frames));
+        std::printf("      single pass %.2f s, parallel (WAV+MP3) %.2f s for %.1f s of audio\n", r1.seconds, r2.seconds, double(plan->length()) / rate);
+
+        // Speed on a longer program (10 minutes, all effects), WAV only
+        ClipList longClips;
+        for (int i = 0; i < 30; ++i)
+            longClips.push_back(Clip{1, 0, src48->frames});
+        auto longPlan = std::make_shared<RenderPlan>(longClips, sources, FadeShape::EqualPower);
+        job.plan = longPlan;
+        job.to = longPlan->length();
+        job.targets = {{QDir(work).filePath(QStringLiteral("long.wav")), wf}};
+        job.threads = 0;
+        const ExportResult r3 = runExport(job, nullptr, nullptr);
+        const double speed = double(longPlan->length()) / rate / std::max(1e-3, r3.seconds);
+        check(r3.ok && speed > 20, "fast export of 10 minutes with all effects (times real time)", speed);
+    }
+
+    std::printf(g_failed ? "\n%d FAILED\n" : "\nALL PASSED\n", g_failed);
+    return g_failed ? 1 : 0;
+}

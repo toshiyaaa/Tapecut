@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Tapecut: a waveform with a cut and a fade. Copyright (C) 2026 TOSHIYA INOUE, GPL-3.0-only -->
+  <rect width="1024" height="1024" rx="224" fill="#141A22"/>
+  <g fill="#2BD1BE">
+    <rect x="150" y="452" width="44" height="120" rx="22"/>
+    <rect x="222" y="372" width="44" height="280" rx="22"/>
+    <rect x="294" y="272" width="44" height="480" rx="22"/>
+    <rect x="366" y="332" width="44" height="360" rx="22"/>
+    <rect x="438" y="232" width="44" height="560" rx="22"/>
+  </g>
+  <g fill="#168F88">
+    <rect x="614" y="282" width="44" height="460" rx="22"/>
+    <rect x="686" y="352" width="44" height="320" rx="22"/>
+    <rect x="758" y="412" width="44" height="200" rx="22"/>
+    <rect x="830" y="462" width="44" height="100" rx="22"/>
+  </g>
+  <path d="M548 150 L548 874" stroke="#FFFFFF" stroke-width="28" stroke-linecap="round" stroke-dasharray="1 64"/>
+  <path d="M488 190 L608 190 L548 270 Z" fill="#FFFFFF"/>
+</svg>

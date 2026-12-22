@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Screen test: tapecut_uitest <work dir> [en|ja] [dark|light]
+// Makes a test WAV, imports it into the main window without dialogs, edits a little, saves pictures of the
+// window and the dialogs, exports, and saves / reopens the project.
+
+#include "app/AppSettings.h"
+#include "app/Theme.h"
+#include "core/AudioFile.h"
+#include "ui/Dialogs.h"
+#include "ui/EffectsPanel.h"
+#include "ui/MainWindow.h"
+#include "ui/MeterPanel.h"
+#include "ui/Hardware.h"
+#include "ui/WaveformView.h"
+
+#include <QApplication>
+#include <QFile>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QFileInfo>
+#include <QLocale>
+#include <QTimer>
+#include <QTranslator>
+
+#include <cmath>
+#include <cstdio>
+
+using namespace tc;
+
+static int g_fail = 0;
+#define CHECK(c)                                                       \
+    do {                                                               \
+        if (!(c)) {                                                    \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #c);   \
+            ++g_fail;                                                  \
+        }                                                              \
+    } while (0)
+
+static QString makeTone(const QString& path, int rate, int seconds)
+{
+    WriteFormat f;
+    f.type = FileType::Wav;
+    f.sampleRate = rate;
+    f.channels = 2;
+    f.sampleFormat = SampleFormat::Int24;
+    QString err;
+    auto w = createWriter(path, f, &err);
+    if (!w)
+        return err;
+    const int n = rate * seconds;
+    std::vector<float> buf(static_cast<size_t>(rate) * 2);
+    uint32_t seed = 1;
+    for (int t0 = 0; t0 < n; t0 += rate) {
+        for (int i = 0; i < rate; ++i) {
+            const double t = double(t0 + i) / rate;
+            // speech-like bursts over a little hiss, quiet first second
+            const double env = t < 1.0 ? 0.0 : 0.5 + 0.5 * std::sin(t * 2.1) * std::sin(t * 0.7);
+            seed = seed * 1664525u + 1013904223u;
+            const double noise = (double(seed >> 9) / double(1 << 23) - 0.5) * 0.01;
+            buf[size_t(i) * 2] = float(env * 0.6 * std::sin(2 * M_PI * 220 * t) * std::sin(2 * M_PI * 3 * t) + noise);
+            buf[size_t(i) * 2 + 1] = float(env * 0.5 * std::sin(2 * M_PI * 330 * t + 0.4) + noise);
+        }
+        if (!w->write(buf.data(), rate))
+            return w->error();
+    }
+    return w->finish() ? QString() : w->error();
+}
+
+static void shot(QWidget* w, const QString& path)
+{
+    QApplication::processEvents();
+    QApplication::processEvents();
+    w->grab().save(path);
+    std::printf("picture %s\n", qPrintable(QDir::toNativeSeparators(path)));
+}
+
+int main(int argc, char* argv[])
+{
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("TapecutTest"));
+    QApplication::setOrganizationName(QStringLiteral("TapecutTest"));
+    if (argc < 2) {
+        std::printf("usage: tapecut_uitest <work dir> [en|ja] [dark|light]\n");
+        return 2;
+    }
+    const QString dir = QString::fromLocal8Bit(argv[1]);
+    const QString lang = argc > 2 ? QString::fromLocal8Bit(argv[2]) : QStringLiteral("en");
+    const bool dark = argc > 3 ? QString::fromLocal8Bit(argv[3]) != QLatin1String("light") : true;
+    QDir().mkpath(dir);
+    app.setProperty("tc_lang", lang);
+    QTranslator own, qtTexts;
+    if (lang == QLatin1String("ja")) {
+        CHECK(own.load(QStringLiteral(":/i18n/tapecut_ja.qm")));
+        QApplication::installTranslator(&own);
+        if (qtTexts.load(QStringLiteral(":/i18n/qtbase_ja.qm")))
+            QApplication::installTranslator(&qtTexts);
+    }
+    Theme::apply(app, dark ? Theme::Mode::Dark : Theme::Mode::Light);
+    const QString tag = lang + (dark ? QStringLiteral("-dark") : QStringLiteral("-light"));
+
+    std::printf("step: tone\n");
+    const QString wav = QDir(dir).filePath(QStringLiteral("tone48.wav"));
+    if (!QFileInfo::exists(wav)) {
+        const QString e = makeTone(wav, 48000, 40);
+        CHECK(e.isEmpty());
+    }
+
+    std::printf("step: window\n");
+    MainWindow w;
+    std::printf("step: show\n");
+    w.resize(1500, 920);
+    w.show();
+    QApplication::processEvents();
+    std::printf("step: import\n");
+    CHECK(w.importFiles({wav}, false));
+    std::printf("step: imported\n");
+    CHECK(w.project()->rate() == 48000);
+    CHECK(w.project()->length() == 48000 * 40);
+    WaveformView* v = w.waveform();
+    // A cut with the join, then a fade-in by command and a selection.
+    v->setSelection(48000 * 10, 48000 * 12);
+    QApplication::processEvents();
+    const int64_t before = w.project()->length();
+    QMetaObject::invokeMethod(&w, [&]() {
+        for (QAction* a : w.actions())
+            if (a->shortcut() == QKeySequence(Qt::Key_Delete))
+                a->trigger();
+    });
+    QApplication::processEvents();
+    CHECK(w.project()->length() == before - 48000 * 2);
+    v->setSelection(0, 48000 * 2);
+    for (QAction* a : w.actions())
+        if (a->shortcut() == QKeySequence(QStringLiteral("Ctrl+Shift+I")))
+            a->trigger();
+    CHECK(w.project()->clips().front().fadeIn == 48000 * 2);
+    v->setSelection(48000 * 20, 48000 * 26);
+    v->setCursorFrame(48000 * 20);
+    shot(&w, QDir(dir).filePath(QStringLiteral("main-%1.png").arg(tag)));
+    // Effects with their meters moving (gain reduction values as if playing)
+    {
+        ChainParams p = w.project()->params();
+        p.gateOn = p.compOn = p.limOn = p.eqOn = true;
+        p.eq[2].on = true;
+        p.eq[2].gainDb = 4;
+        w.project()->applyParams(QStringLiteral("test"), p);
+        w.pauseMeterUpdates(true);
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 900) {
+            w.effects()->setGainReduction(12, 6, 3, true);
+            QApplication::processEvents(QEventLoop::AllEvents, 30);
+        }
+        for (int tab = 0; tab < 6; ++tab) {
+            w.effects()->showTab(tab);
+            shot(w.effects(), QDir(dir).filePath(QStringLiteral("fx%1-%2.png").arg(tab).arg(tag)));
+        }
+        w.pauseMeterUpdates(false);
+        w.effects()->setGainReduction(0, 0, 0, false);
+        w.project()->undoStack()->undo();
+        CHECK(!w.project()->params().compOn);
+    }
+    // Vertical zoom: steps, fit, back to 1
+    {
+        v->zoomVerticalStep(4); // +12 dB
+        CHECK(std::abs(v->verticalZoom() - std::pow(10.0, 12.0 / 20.0)) < 0.01);
+        QApplication::processEvents();
+        shot(&w, QDir(dir).filePath(QStringLiteral("vzoom-%1.png").arg(tag)));
+        v->fitVertical();
+        CHECK(v->verticalZoom() > 1.0);
+        v->setVerticalZoom(1.0);
+        CHECK(v->verticalZoom() == 1.0);
+    }
+    // Every help page exists in both languages
+    for (const char* lang : {"en", "ja"})
+        for (const char* t : {"meters", "editing", "join", "channels", "noise", "gate", "eq", "comp", "limiter", "export", "start"}) {
+            QFile f(QStringLiteral(":/help/%1/%2.html").arg(QLatin1String(lang), QLatin1String(t)));
+            CHECK(f.open(QIODevice::ReadOnly) && f.size() > 200);
+        }
+    showHelp(&w, QStringLiteral("comp"));
+    QApplication::processEvents();
+    for (QWidget* top : QApplication::topLevelWidgets())
+        if (top->isVisible() && top->windowTitle().contains(helpTitle(QStringLiteral("comp")))) {
+            shot(top, QDir(dir).filePath(QStringLiteral("help-%1.png").arg(tag)));
+            top->close();
+        }
+    // Meters: digital and VU with a signal at the reference level
+    {
+        MeterSnapshot m;
+        m.channels = 2;
+        m.peak[0] = 0.5f;
+        m.peak[1] = 0.9f;
+        m.vu[0] = 0.126f; // -18 dBFS: 0 VU
+        m.vu[1] = 0.07f;
+        m.correlation = 0.6f;
+        m.momentaryLufs = -17.2;
+        m.shortTermLufs = -18.4;
+        m.integratedLufs = -18.9;
+        for (int i = 0; i < 400; ++i) {
+            const double a = i * 0.05;
+            m.scope.push_back(float(0.3 * std::sin(a)));
+            m.scope.push_back(float(0.25 * std::sin(a + 0.5)));
+        }
+        w.pauseMeterUpdates(true);
+        for (int ch = 2; ch >= 1; --ch) {
+            w.meters()->setChannels(ch);
+            QElapsedTimer t;
+            t.start();
+            while (t.elapsed() < 700) {
+                w.meters()->feed(m);
+                QApplication::processEvents(QEventLoop::AllEvents, 30);
+            }
+            shot(w.meters(), QDir(dir).filePath(QStringLiteral("meter%1ch-%2.png").arg(ch).arg(tag)));
+            if (ch == 2)
+                shot(&w, QDir(dir).filePath(QStringLiteral("main-meters-%1.png").arg(tag)));
+        }
+        w.pauseMeterUpdates(false);
+        w.meters()->setChannels(w.project()->channels());
+        w.meters()->idle();
+    }
+
+    // Dialogs
+    {
+        NewProjectDialog d(&w, 48000, SampleFormat::Int24, 2, QStringLiteral("note"));
+        d.show();
+        shot(&d, QDir(dir).filePath(QStringLiteral("dlg-new-%1.png").arg(tag)));
+    }
+    {
+        QString err;
+        auto r = openAudio(wav, &err);
+        AudioInfo i = r->info();
+        AudioInfo mp3 = i;
+        mp3.type = FileType::Mp3;
+        mp3.sampleRate = 44100;
+        mp3.mp3Kbps = 192;
+        std::vector<ImportFile> files = {{wav, i}, {QStringLiteral("C:/music/song.mp3"), mp3}};
+        ImportCheckDialog d(&w, files, 48000, SampleFormat::Int16, 1, false, true);
+        d.show();
+        shot(&d, QDir(dir).filePath(QStringLiteral("dlg-import-%1.png").arg(tag)));
+    }
+    {
+        ExportDialog d(&w, *w.project(), true, QStringLiteral("tone48_edit"));
+        d.show();
+        shot(&d, QDir(dir).filePath(QStringLiteral("dlg-export-%1.png").arg(tag)));
+    }
+    {
+        SettingsDialog d(&w);
+        d.show();
+        shot(&d, QDir(dir).filePath(QStringLiteral("dlg-settings-%1.png").arg(tag)));
+    }
+
+    // Export WAV + MP3 at once
+    std::vector<ExportTarget> targets;
+    WriteFormat wf;
+    wf.type = FileType::Wav;
+    wf.sampleRate = 48000;
+    wf.channels = 2;
+    wf.sampleFormat = SampleFormat::Int16;
+    targets.push_back({QDir(dir).filePath(QStringLiteral("out-%1.wav").arg(tag)), wf});
+    WriteFormat mf = wf;
+    mf.type = FileType::Mp3;
+    mf.mp3Kbps = 192;
+    targets.push_back({QDir(dir).filePath(QStringLiteral("out-%1.mp3").arg(tag)), mf});
+    QString report;
+    CHECK(w.exportTo(targets, false, &report));
+    std::printf("%s\n", qPrintable(report));
+    {
+        QString err;
+        auto r = openAudio(targets[0].path, &err);
+        CHECK(r && r->info().frames == w.project()->length());
+    }
+
+    // Playback through the default device: the quiet start, at -60 dB, stops by itself at 0.8 s.
+    {
+        ChainParams p = w.project()->params();
+        const ChainParams keep = p;
+        p.masterGainDb = -60;
+        w.project()->applyParams(QStringLiteral("test"), p);
+        Player* pl = w.player();
+        pl->setPlan(w.project()->plan());
+        pl->setParams(w.project()->paramsPtr());
+        QString perr;
+        const bool ok = pl->play(48000, 0, -1, -1, 48000 * 8 / 10, &perr);
+        if (!ok) {
+            std::printf("playback not tested: %s\n", qPrintable(perr));
+        } else {
+            QElapsedTimer t;
+            t.start();
+            int64_t mid = 0;
+            while (pl->isPlaying() && t.elapsed() < 3000) {
+                QApplication::processEvents(QEventLoop::AllEvents, 20);
+                if (t.elapsed() > 400 && mid == 0)
+                    mid = pl->position();
+            }
+            std::printf("playback: position at 0.4 s = %lld, stopped after %lld ms\n", (long long)mid, (long long)t.elapsed());
+            CHECK(!pl->isPlaying());
+            CHECK(mid > 48000 / 10 && mid < 48000 * 8 / 10);
+            CHECK(t.elapsed() > 700 && t.elapsed() < 1500);
+        }
+        w.project()->undoStack()->undo();
+        CHECK(w.project()->params().masterGainDb == keep.masterGainDb);
+    }
+
+    // Save and reopen
+    const QString proj = QDir(dir).filePath(QStringLiteral("test-%1.tapecut").arg(tag));
+    QString err;
+    CHECK(w.project()->save(proj, &err));
+    const auto clips = w.project()->clips();
+    CHECK(w.openProject(proj));
+    CHECK(w.project()->clips() == clips);
+    CHECK(!w.project()->isModified());
+
+    std::printf(g_fail ? "%d FAILED\n" : "ALL PASSED\n", g_fail);
+    return g_fail ? 1 : 0;
+}

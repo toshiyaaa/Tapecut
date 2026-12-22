@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "Project.h"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QUndoCommand>
+
+namespace tc {
+
+class StateCommand : public QUndoCommand {
+public:
+    StateCommand(Project* p, const QString& text, EditState before, EditState after, int mergeKey)
+        : QUndoCommand(text), m_project(p), m_before(std::move(before)), m_after(std::move(after)), m_key(mergeKey) {}
+    void undo() override { m_project->setState(m_before); }
+    void redo() override { m_project->setState(m_after); }
+    int id() const override { return m_key; }
+    bool mergeWith(const QUndoCommand* other) override
+    {
+        if (other->id() != m_key || m_key < 0)
+            return false;
+        m_after = static_cast<const StateCommand*>(other)->m_after;
+        return true;
+    }
+
+private:
+    Project* m_project;
+    EditState m_before, m_after;
+    int m_key;
+};
+
+Project::Project(QObject* parent) : QObject(parent)
+{
+    connect(&m_undo, &QUndoStack::cleanChanged, this, &Project::modifiedChanged);
+    rebuild();
+}
+
+void Project::setFormat(int rate, SampleFormat f, int channels)
+{
+    m_rate = rate;
+    m_format = f;
+    m_state.params.outChannels = channels == 1 ? 1 : 2;
+    rebuild();
+    emit formatChanged();
+    emit changed();
+}
+
+void Project::reset(int rate, SampleFormat f, int channels)
+{
+    m_undo.clear();
+    m_sources.clear();
+    m_nextId = 1;
+    m_state = EditState{};
+    m_state.params.outChannels = channels == 1 ? 1 : 2;
+    m_rate = rate;
+    m_format = f;
+    m_path.clear();
+    m_forcedModified = false;
+    m_undo.setClean();
+    rebuild();
+    emit formatChanged();
+    emit changed();
+    emit modifiedChanged();
+}
+
+void Project::setSampleFormat(SampleFormat f)
+{
+    if (f == m_format)
+        return;
+    m_format = f;
+    m_forcedModified = true;
+    emit formatChanged();
+    emit modifiedChanged();
+}
+
+int Project::addSource(SourcePtr s)
+{
+    const int id = m_nextId++;
+    auto copy = std::const_pointer_cast<Source>(s);
+    copy->id = id;
+    m_sources[id] = s;
+    return id;
+}
+
+void Project::replaceSources(const SourceMap& s)
+{
+    m_sources = s;
+    for (const auto& [id, src] : m_sources)
+        m_nextId = std::max(m_nextId, id + 1);
+    rebuild();
+    emit changed();
+}
+
+SourcePtr Project::source(int id) const
+{
+    auto it = m_sources.find(id);
+    return it == m_sources.end() ? nullptr : it->second;
+}
+
+void Project::apply(const QString& text, const ClipList& clips, const ChainParams& params, int mergeKey)
+{
+    EditState after{clips, params};
+    m_undo.push(new StateCommand(this, text, m_state, std::move(after), mergeKey));
+}
+
+void Project::applyClips(const QString& text, const ClipList& clips)
+{
+    apply(text, clips, m_state.params);
+}
+
+void Project::applyParams(const QString& text, const ChainParams& params, int mergeKey)
+{
+    apply(text, m_state.clips, params, mergeKey);
+}
+
+void Project::setState(const EditState& s)
+{
+    const bool channelsChanged = s.params.outChannels != m_state.params.outChannels;
+    m_state = s;
+    rebuild();
+    if (channelsChanged)
+        emit formatChanged();
+    emit changed();
+}
+
+void Project::setCrossfadeShape(FadeShape s)
+{
+    if (s == m_xShape)
+        return;
+    m_xShape = s;
+    rebuild();
+    emit changed();
+}
+
+void Project::rebuild()
+{
+    m_plan = std::make_shared<RenderPlan>(m_state.clips, m_sources, m_xShape);
+    m_paramsPtr = std::make_shared<ChainParams>(m_state.params);
+}
+
+// ---------------------------------------------------------------- JSON
+
+static QJsonObject paramsToJson(const ChainParams& p)
+{
+    QJsonObject o;
+    o[u"outChannels"] = p.outChannels;
+    o[u"monoMode"] = int(p.monoMode);
+    o[u"invertL"] = p.invertL;
+    o[u"invertR"] = p.invertR;
+    o[u"invertMono"] = p.invertMono;
+    o[u"nrOn"] = p.nrOn;
+    o[u"nrReductionDb"] = p.nrReductionDb;
+    o[u"nrSensitivityDb"] = p.nrSensitivityDb;
+    o[u"nrFftSize"] = p.nrFftSize;
+    QJsonArray prof;
+    for (float v : p.nrProfile)
+        prof.append(double(v));
+    o[u"nrProfile"] = prof;
+    o[u"gateOn"] = p.gateOn;
+    o[u"gateThresholdDb"] = p.gateThresholdDb;
+    o[u"gateRangeDb"] = p.gateRangeDb;
+    o[u"gateAttackMs"] = p.gateAttackMs;
+    o[u"gateHoldMs"] = p.gateHoldMs;
+    o[u"gateReleaseMs"] = p.gateReleaseMs;
+    o[u"eqOn"] = p.eqOn;
+    QJsonArray eq;
+    for (const EqBand& b : p.eq) {
+        QJsonObject e;
+        e[u"on"] = b.on;
+        e[u"type"] = int(b.type);
+        e[u"freq"] = b.freq;
+        e[u"gainDb"] = b.gainDb;
+        e[u"q"] = b.q;
+        e[u"slope"] = b.slope;
+        eq.append(e);
+    }
+    o[u"eq"] = eq;
+    o[u"compOn"] = p.compOn;
+    o[u"compThresholdDb"] = p.compThresholdDb;
+    o[u"compRatio"] = p.compRatio;
+    o[u"compAttackMs"] = p.compAttackMs;
+    o[u"compReleaseMs"] = p.compReleaseMs;
+    o[u"compKneeDb"] = p.compKneeDb;
+    o[u"compMakeupDb"] = p.compMakeupDb;
+    o[u"compAutoMakeup"] = p.compAutoMakeup;
+    o[u"masterGainDb"] = p.masterGainDb;
+    o[u"limOn"] = p.limOn;
+    o[u"limCeilingDb"] = p.limCeilingDb;
+    o[u"limReleaseMs"] = p.limReleaseMs;
+    return o;
+}
+
+static ChainParams paramsFromJson(const QJsonObject& o)
+{
+    ChainParams p;
+    const auto d = [&o](const char16_t* k, double def) { return o.value(QStringView(k)).toDouble(def); };
+    const auto b = [&o](const char16_t* k, bool def) { return o.value(QStringView(k)).toBool(def); };
+    p.outChannels = o.value(u"outChannels").toInt(2) == 1 ? 1 : 2;
+    p.monoMode = MonoMode(std::clamp(o.value(u"monoMode").toInt(0), 0, 2));
+    p.invertL = b(u"invertL", false);
+    p.invertR = b(u"invertR", false);
+    p.invertMono = b(u"invertMono", false);
+    p.nrOn = b(u"nrOn", false);
+    p.nrReductionDb = d(u"nrReductionDb", p.nrReductionDb);
+    p.nrSensitivityDb = d(u"nrSensitivityDb", p.nrSensitivityDb);
+    p.nrFftSize = o.value(u"nrFftSize").toInt(0);
+    for (const QJsonValue& v : o.value(u"nrProfile").toArray())
+        p.nrProfile.push_back(float(v.toDouble()));
+    p.gateOn = b(u"gateOn", false);
+    p.gateThresholdDb = d(u"gateThresholdDb", p.gateThresholdDb);
+    p.gateRangeDb = d(u"gateRangeDb", p.gateRangeDb);
+    p.gateAttackMs = d(u"gateAttackMs", p.gateAttackMs);
+    p.gateHoldMs = d(u"gateHoldMs", p.gateHoldMs);
+    p.gateReleaseMs = d(u"gateReleaseMs", p.gateReleaseMs);
+    p.eqOn = b(u"eqOn", false);
+    const QJsonArray eq = o.value(u"eq").toArray();
+    for (int i = 0; i < kEqBands && i < eq.size(); ++i) {
+        const QJsonObject e = eq[i].toObject();
+        EqBand& band = p.eq[size_t(i)];
+        band.on = e.value(u"on").toBool(false);
+        band.type = EqType(std::clamp(e.value(u"type").toInt(int(band.type)), 0, 4));
+        band.freq = e.value(u"freq").toDouble(band.freq);
+        band.gainDb = e.value(u"gainDb").toDouble(band.gainDb);
+        band.q = e.value(u"q").toDouble(band.q);
+        band.slope = e.value(u"slope").toInt(12) >= 24 ? 24 : 12;
+    }
+    p.compOn = b(u"compOn", false);
+    p.compThresholdDb = d(u"compThresholdDb", p.compThresholdDb);
+    p.compRatio = d(u"compRatio", p.compRatio);
+    p.compAttackMs = d(u"compAttackMs", p.compAttackMs);
+    p.compReleaseMs = d(u"compReleaseMs", p.compReleaseMs);
+    p.compKneeDb = d(u"compKneeDb", p.compKneeDb);
+    p.compMakeupDb = d(u"compMakeupDb", p.compMakeupDb);
+    p.compAutoMakeup = b(u"compAutoMakeup", true);
+    p.masterGainDb = d(u"masterGainDb", 0.0);
+    p.limOn = b(u"limOn", false);
+    p.limCeilingDb = d(u"limCeilingDb", p.limCeilingDb);
+    p.limReleaseMs = d(u"limReleaseMs", p.limReleaseMs);
+    return p;
+}
+
+bool Project::save(const QString& path, QString* error)
+{
+    QJsonObject root;
+    root[u"app"] = QStringLiteral("Tapecut");
+    root[u"version"] = 1;
+    root[u"sampleRate"] = m_rate;
+    root[u"sampleFormat"] = int(m_format);
+    const QDir base = QFileInfo(path).absoluteDir();
+    QJsonArray sources;
+    for (const auto& [id, s] : m_sources) {
+        QJsonObject o;
+        o[u"id"] = id;
+        o[u"path"] = QDir::toNativeSeparators(s->path);
+        o[u"relativePath"] = base.relativeFilePath(s->path);
+        sources.append(o);
+    }
+    root[u"sources"] = sources;
+    QJsonArray clips;
+    for (const Clip& c : m_state.clips) {
+        QJsonObject o;
+        o[u"source"] = c.source;
+        o[u"srcStart"] = qint64(c.srcStart);
+        o[u"length"] = qint64(c.length);
+        o[u"fadeIn"] = qint64(c.fadeIn);
+        o[u"fadeInOffset"] = qint64(c.fadeInOffset);
+        o[u"fadeOut"] = qint64(c.fadeOut);
+        o[u"fadeOutOffset"] = qint64(c.fadeOutOffset);
+        o[u"fadeInShape"] = int(c.fadeInShape);
+        o[u"fadeOutShape"] = int(c.fadeOutShape);
+        o[u"gainDb"] = c.gainDb;
+        o[u"xfade"] = qint64(c.xfade);
+        clips.append(o);
+    }
+    root[u"clips"] = clips;
+    root[u"effects"] = paramsToJson(m_state.params);
+
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) {
+        *error = tr("The project cannot be saved: %1").arg(f.errorString());
+        return false;
+    }
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (!f.commit()) {
+        *error = tr("The project cannot be saved: %1").arg(f.errorString());
+        return false;
+    }
+    m_path = QFileInfo(path).absoluteFilePath();
+    m_forcedModified = false;
+    m_undo.setClean();
+    emit modifiedChanged();
+    return true;
+}
+
+bool Project::load(const QString& path, std::vector<FileSource>* files, QString* error)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        *error = tr("The project cannot be opened: %1").arg(f.errorString());
+        return false;
+    }
+    QJsonParseError pe;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &pe);
+    const QJsonObject root = doc.object();
+    if (pe.error != QJsonParseError::NoError || root.value(u"app").toString() != u"Tapecut") {
+        *error = tr("This is not a Tapecut project file.");
+        return false;
+    }
+    if (root.value(u"version").toInt() > 1) {
+        *error = tr("This project was saved by a newer version of Tapecut.");
+        return false;
+    }
+    const int rate = root.value(u"sampleRate").toInt(48000);
+    if (!isProjectRate(rate)) {
+        *error = tr("The project has an unsupported sample rate.");
+        return false;
+    }
+    m_rate = rate;
+    m_format = SampleFormat(std::clamp(root.value(u"sampleFormat").toInt(1), 0, 3));
+    files->clear();
+    for (const QJsonValue& v : root.value(u"sources").toArray()) {
+        const QJsonObject o = v.toObject();
+        files->push_back({o.value(u"id").toInt(), o.value(u"path").toString(), o.value(u"relativePath").toString()});
+    }
+    m_state.clips.clear();
+    for (const QJsonValue& v : root.value(u"clips").toArray()) {
+        const QJsonObject o = v.toObject();
+        Clip c;
+        c.source = o.value(u"source").toInt(-1);
+        c.srcStart = o.value(u"srcStart").toInteger();
+        c.length = o.value(u"length").toInteger();
+        c.fadeIn = o.value(u"fadeIn").toInteger();
+        c.fadeInOffset = o.value(u"fadeInOffset").toInteger();
+        c.fadeOut = o.value(u"fadeOut").toInteger();
+        c.fadeOutOffset = o.value(u"fadeOutOffset").toInteger();
+        c.fadeInShape = FadeShape(std::clamp(o.value(u"fadeInShape").toInt(1), 0, kFadeShapeCount - 1));
+        c.fadeOutShape = FadeShape(std::clamp(o.value(u"fadeOutShape").toInt(1), 0, kFadeShapeCount - 1));
+        c.gainDb = o.value(u"gainDb").toDouble();
+        c.xfade = o.value(u"xfade").toInteger();
+        if (c.length > 0)
+            m_state.clips.push_back(c);
+    }
+    m_state.params = paramsFromJson(root.value(u"effects").toObject());
+    m_sources.clear();
+    m_path = QFileInfo(path).absoluteFilePath();
+    return true;
+}
+
+void Project::markLoaded()
+{
+    for (const auto& [id, s] : m_sources)
+        m_nextId = std::max(m_nextId, id + 1);
+    m_undo.clear();
+    m_undo.setClean();
+    m_forcedModified = false;
+    rebuild();
+    emit formatChanged();
+    emit changed();
+    emit modifiedChanged();
+}
+
+} // namespace tc

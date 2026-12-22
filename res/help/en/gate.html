@@ -1,0 +1,13 @@
+<h2>Gate</h2>
+<p>An automatic door that lowers the sound while it is quiet: air conditioning between phrases, microphone spill, breaths.</p>
+<h3>Knobs</h3>
+<table>
+<tr><td><b>THRESHOLD</b></td><td>The level that opens the door; quieter sound is lowered. Set it a little above the noise between phrases and below the voice.</td></tr>
+<tr><td><b>RANGE</b></td><td>How far the sound is lowered when closed. 40 dB nearly removes it; 10–15 dB just makes it quieter, which sounds natural.</td></tr>
+<tr><td><b>ATTACK</b></td><td>How fast it opens. Short keeps the start of words (0.5–2 ms).</td></tr>
+<tr><td><b>HOLD</b></td><td>How long it waits before closing, so it does not chatter between words.</td></tr>
+<tr><td><b>RELEASE</b></td><td>How fast it closes. Short cuts the ends of words; long leaves noise between them (100–300 ms).</td></tr>
+</table>
+<h3>Lamps</h3>
+<p><b>OPEN</b> (green): the door is open. <b>CLOSED</b> (red): the sound is being lowered. The <b>ATTEN</b> LEDs show by how many dB.</p>
+<p class="tip">Setting it: with a large RANGE, raise THRESHOLD until the start or end of words gets cut, then back off a little. Finally lower RANGE until it sounds natural.</p>

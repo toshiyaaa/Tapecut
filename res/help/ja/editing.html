@@ -1,0 +1,42 @@
+<h2>波形の編集</h2>
+<h3>選ぶ</h3>
+<ul>
+<li>波形をドラッグすると範囲を選べます。クリップの端（つなぎ目）に吸い付きます。Alt を押しながらだと吸い付きません。</li>
+<li>Shift＋クリックで選択範囲を広げる・縮める。クリップをダブルクリックするとそのクリップ全体を選びます。</li>
+<li>キーボード：<span class="key">I</span> で選択の開始、<span class="key">O</span> で終了を、カーソル（再生中は再生位置）に合わせます。再生しながら I・O を押して範囲を決められます。</li>
+<li><span class="key">Shift+←／→</span> で 1 秒ずつ、<span class="key">Ctrl+Shift+←／→</span> でつなぎ目まで選択を広げます。</li>
+</ul>
+<h3>動く</h3>
+<ul>
+<li>上の時間の目盛りをクリックすると、そこへ再生位置を移します。</li>
+<li><span class="key">←／→</span> 1 秒、<span class="key">Alt+←／→</span> 10 ms、<span class="key">Ctrl+←／→</span> 前後のつなぎ目、<span class="key">Home／End</span> 先頭・最後、<span class="key">[ ／ ]</span> 選択範囲の始め・終わり。</li>
+<li>ホイールで横にスクロール、Ctrl＋ホイールで横の拡大・縮小（↑・↓ キーでも）。</li>
+</ul>
+<h3>縦の拡大（音量の小さい部分を見る）</h3>
+<ul>
+<li>波形を上下に拡大して、小さな音・無音の中のノイズ・フェードの終わりなどを見やすくします。音そのものは変わりません。</li>
+<li><span class="key">Shift＋ホイール</span>（または Alt＋ホイール）で 3 dB ずつ、<span class="key">Ctrl+↑／↓</span>（Shift+↑／↓）で 6 dB ずつ。再生バーの右の縦拡大ボタンでも操作できます。</li>
+<li><span class="key">Ctrl+8</span>：いま画面に出ている部分のいちばん大きい音が、ちょうど高さいっぱいになるよう合わせます。</li>
+<li><span class="key">Ctrl+7</span>、または倍率の表示（「高さ ×4.0 +12 dB」など）をクリックすると元（×1）に戻ります。</li>
+<li>左端の数字は dBFS の目盛りです。拡大すると細かい目盛り（−24、−36 など）が出てきます。上下にはみ出した部分は切れて表示されます。</li>
+</ul>
+<h3>編集する</h3>
+<table>
+<tr><td><b>削除</b></td><td>Delete／Backspace。後ろが詰まり、つなぎ目の処理（クロスフェードなど）がかかります。</td></tr>
+<tr><td><b>切り取り・コピー・貼り付け</b></td><td>Ctrl+X・C・V。選択があるときの貼り付けは置き換えになります。</td></tr>
+<tr><td><b>複製</b></td><td>Ctrl+D。選択範囲のすぐ後ろにもう一度入れます。</td></tr>
+<tr><td><b>無音にする</b></td><td>Ctrl+L。長さは変わりません。</td></tr>
+<tr><td><b>選択範囲だけ残す</b></td><td>Ctrl+T。前後を捨てます。</td></tr>
+<tr><td><b>分割</b></td><td>S。カーソルの位置でクリップを分けます（音は変わりません）。</td></tr>
+<tr><td><b>ゲイン・ノーマライズ</b></td><td>Ctrl+G で選択範囲の音量を上げ下げ、Ctrl+Shift+N で最大が −1 dBFS になるよう合わせます。</td></tr>
+</table>
+<h3>フェード</h3>
+<ul>
+<li>範囲を選んで <span class="key">F</span>（フェードイン）・<span class="key">G</span>（フェードアウト）。選んでいないときは、クリップの始めからカーソルまで（イン）・カーソルからクリップの終わりまで（アウト）にかかります。</li>
+<li>クリップ上端の角の小さな四角をドラッグしても付けられます。</li>
+<li>右クリックでフェードのカーブ（直線・等パワー・速い・ゆっくり・S 字）を変えられます。</li>
+<li><span class="key">X</span> でカーソルにいちばん近いつなぎ目にクロスフェードを付けます（もう一度押すと外します）。</li>
+</ul>
+<h3>聞く</h3>
+<p><span class="key">Space</span> 再生／停止、<span class="key">Enter</span> 選択の始め（またはカーソル）からもう一度、<span class="key">Shift+Space</span> カーソルから最後まで、<span class="key">P</span> カーソルの前後 2 秒（つなぎ目の確認に便利）、<span class="key">L</span> 選択範囲をくり返す。</p>
+<p class="tip">赤い斜線のクリップは、元のファイルが見つからない部分です（無音で再生されます）。</p>

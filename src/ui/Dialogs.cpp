@@ -1,0 +1,552 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "Dialogs.h"
+
+#include "../app/AppSettings.h"
+#include "../app/Theme.h"
+#include "../audio/Player.h"
+#include "../core/Source.h"
+#include "Hardware.h"
+#include "version.h"
+
+#include <QApplication>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QSpinBox>
+#include <QTableWidget>
+#include <QHeaderView>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+namespace tc {
+
+namespace {
+
+QDialogButtonBox* buttons(QDialog* d, const QString& okText)
+{
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, d);
+    box->button(QDialogButtonBox::Ok)->setText(okText);
+    box->button(QDialogButtonBox::Ok)->setProperty("kind", QStringLiteral("primary"));
+    box->button(QDialogButtonBox::Cancel)->setText(QCoreApplication::translate("tc::Dialogs", "Cancel"));
+    QObject::connect(box, &QDialogButtonBox::accepted, d, &QDialog::accept);
+    QObject::connect(box, &QDialogButtonBox::rejected, d, &QDialog::reject);
+    return box;
+}
+
+QString infoText(const AudioInfo& i)
+{
+    QString s = QStringLiteral("%1 · %2").arg(fileTypeName(i.type), rateName(i.sampleRate));
+    if (i.type == FileType::Mp3)
+        s += QStringLiteral(" · %1 kbps%2").arg(i.mp3Kbps).arg(i.mp3Vbr ? QStringLiteral(" VBR") : QString());
+    else if (i.floatSamples)
+        s += QStringLiteral(" · ") + QCoreApplication::translate("tc", "%1-bit float").arg(i.bits);
+    else
+        s += QStringLiteral(" · ") + QCoreApplication::translate("tc", "%1-bit").arg(i.bits);
+    s += QStringLiteral(" · %1CH · %2").arg(i.channels).arg(timeText(i.frames, i.sampleRate, false));
+    return s;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------- NewProjectDialog
+
+NewProjectDialog::NewProjectDialog(QWidget* parent, int rate, SampleFormat fmt, int channels, const QString& note) : QDialog(parent)
+{
+    setWindowTitle(tr("New project"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(10);
+    lay->addWidget(Theme::makeLabel(tr("Check the format of the project"), "heading", this));
+    if (!note.isEmpty()) {
+        auto* n = Theme::makeLabel(note, "muted", this);
+        n->setWordWrap(true);
+        lay->addWidget(n);
+    }
+    const auto group = [this, lay](const QString& title, const QStringList& items, int checked, QButtonGroup** out) {
+        auto* box = new QGroupBox(title, this);
+        auto* row = new QHBoxLayout(box);
+        auto* g = new QButtonGroup(box);
+        for (int i = 0; i < items.size(); ++i) {
+            auto* b = new QRadioButton(items[i], box);
+            g->addButton(b, i);
+            row->addWidget(b);
+            if (i == checked)
+                b->setChecked(true);
+        }
+        row->addStretch();
+        lay->addWidget(box);
+        *out = g;
+        connect(g, &QButtonGroup::idClicked, this, &NewProjectDialog::updateSummary);
+    };
+    int ri = 1;
+    for (int i = 0; i < 4; ++i)
+        if (kProjectRates[i] == rate)
+            ri = i;
+    group(tr("Sample rate"), {QStringLiteral("44.1 kHz"), QStringLiteral("48 kHz"), QStringLiteral("96 kHz"), QStringLiteral("192 kHz")}, ri, &m_rate);
+    group(tr("Bit depth (for export)"), {sampleFormatName(SampleFormat::Int16), sampleFormatName(SampleFormat::Int24),
+                                         sampleFormatName(SampleFormat::Int32), sampleFormatName(SampleFormat::Float32)}, int(fmt), &m_format);
+    group(tr("Channels"), {tr("2CH (stereo)"), tr("1CH (mono)")}, channels == 1 ? 1 : 0, &m_channels);
+    auto* hint = Theme::makeLabel(tr("Editing is done in 32-bit float. The bit depth is what files are exported with (it can be changed when exporting). "
+                                     "The sample rate cannot be changed later; files with another rate are converted when imported."), "note", this);
+    hint->setWordWrap(true);
+    lay->addWidget(hint);
+    m_summary = Theme::makeLabel(QString(), "format", this);
+    lay->addWidget(m_summary, 0, Qt::AlignLeft);
+    lay->addWidget(buttons(this, tr("Create")));
+    updateSummary();
+    setMinimumWidth(520);
+}
+
+int NewProjectDialog::rate() const { return kProjectRates[std::clamp(m_rate->checkedId(), 0, 3)]; }
+SampleFormat NewProjectDialog::sampleFormat() const { return SampleFormat(std::clamp(m_format->checkedId(), 0, 3)); }
+int NewProjectDialog::channels() const { return m_channels->checkedId() == 1 ? 1 : 2; }
+void NewProjectDialog::updateSummary() { m_summary->setText(formatSummary(rate(), sampleFormat(), channels())); }
+
+// ---------------------------------------------------------------- ImportCheckDialog
+
+QStringList ImportCheckDialog::notesFor(const AudioInfo& i, int projectRate, SampleFormat projectFormat, int projectChannels)
+{
+    QStringList notes;
+    if (i.sampleRate != projectRate) {
+        if (!isProjectRate(i.sampleRate))
+            notes << tr("%1 is not a project rate: it is converted to %2 (high quality).").arg(rateName(i.sampleRate), rateName(projectRate));
+        else
+            notes << tr("The sample rate is converted from %1 to %2 (high quality).").arg(rateName(i.sampleRate), rateName(projectRate));
+    }
+    if (i.type == FileType::Mp3) {
+        notes << tr("MP3 is compressed: it is decoded to 32-bit float. Its quality does not get better than the MP3.");
+    } else {
+        const int pb = bitsOf(projectFormat);
+        if (i.bits > pb || (i.floatSamples && !isFloat(projectFormat)))
+            notes << tr("The file has more resolution (%1) than the project's export format (%2). Choose a higher bit depth when exporting to keep it.")
+                         .arg(i.floatSamples ? tr("%1-bit float").arg(i.bits) : tr("%1-bit").arg(i.bits), sampleFormatName(projectFormat));
+        else if (i.bits < pb && !isFloat(projectFormat))
+            notes << tr("%1-bit material in a %2 project: it is not made better, only stored with more bits.").arg(i.bits).arg(sampleFormatName(projectFormat));
+    }
+    if (i.channels == 1 && projectChannels == 2)
+        notes << tr("Mono file: the same sound goes to L and R.");
+    else if (i.channels >= 2 && projectChannels == 1)
+        notes << tr("Stereo file in a 1CH project: it is made 1CH as set in Channels (L + R mix, L or R).");
+    if (i.channels > 2)
+        notes << tr("The file has %1 channels: only the first two are used.").arg(i.channels);
+    if (notes.isEmpty())
+        notes << tr("Same format as the project: imported as it is.");
+    return notes;
+}
+
+ImportCheckDialog::ImportCheckDialog(QWidget* parent, const std::vector<ImportFile>& files, int projectRate, SampleFormat projectFormat,
+                                     int projectChannels, bool projectEmpty, bool hasSelection)
+    : QDialog(parent)
+{
+    setWindowTitle(tr("Import"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(10);
+    lay->addWidget(Theme::makeLabel(tr("Check the files before importing"), "heading", this));
+    auto* proj = Theme::makeLabel(tr("Project: %1").arg(formatSummary(projectRate, projectFormat, projectChannels)), "format", this);
+    lay->addWidget(proj, 0, Qt::AlignLeft);
+    auto* table = new QTableWidget(int(files.size()), 3, this);
+    table->setHorizontalHeaderLabels({tr("File"), tr("Format"), tr("What happens")});
+    table->verticalHeader()->hide();
+    table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    table->setSelectionMode(QAbstractItemView::NoSelection);
+    table->setWordWrap(true);
+    for (int r = 0; r < int(files.size()); ++r) {
+        const ImportFile& f = files[size_t(r)];
+        table->setItem(r, 0, new QTableWidgetItem(QFileInfo(f.path).fileName()));
+        table->setItem(r, 1, new QTableWidgetItem(infoText(f.info)));
+        table->setItem(r, 2, new QTableWidgetItem(notesFor(f.info, projectRate, projectFormat, projectChannels).join(QLatin1Char('\n'))));
+    }
+    table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table->setFocusPolicy(Qt::NoFocus);
+    table->setMinimumHeight(std::min(380, 70 + 70 * int(files.size())));
+    // Row heights depend on the column widths, which are known only once the dialog is laid out.
+    QTimer::singleShot(0, table, [table]() { table->resizeRowsToContents(); });
+    lay->addWidget(table, 1);
+    if (!projectEmpty) {
+        auto* box = new QGroupBox(tr("Where"), this);
+        auto* row = new QHBoxLayout(box);
+        m_place = new QButtonGroup(box);
+        auto* end = new QRadioButton(tr("At the end"), box);
+        auto* cur = new QRadioButton(tr("At the cursor"), box);
+        auto* rep = new QRadioButton(tr("Replace the selection"), box);
+        rep->setEnabled(hasSelection);
+        m_place->addButton(end, 0);
+        m_place->addButton(cur, 1);
+        m_place->addButton(rep, 2);
+        end->setChecked(true);
+        row->addWidget(end);
+        row->addWidget(cur);
+        row->addWidget(rep);
+        row->addStretch();
+        lay->addWidget(box);
+    }
+    auto* skip = new QCheckBox(tr("Do not ask when a file has the same format as the project"), this);
+    skip->setChecked(!AppSettings::confirmSameFormat());
+    connect(skip, &QCheckBox::toggled, this, [](bool on) { AppSettings::setConfirmSameFormat(!on); });
+    lay->addWidget(skip);
+    lay->addWidget(buttons(this, tr("Import")));
+    resize(860, 300 + 40 * std::min<int>(5, int(files.size())));
+}
+
+ImportCheckDialog::Place ImportCheckDialog::place() const
+{
+    return m_place ? Place(std::max(0, m_place->checkedId())) : Place::End;
+}
+
+// ---------------------------------------------------------------- ExportDialog
+
+ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName)
+    : QDialog(parent), m_project(project)
+{
+    setWindowTitle(tr("Export"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(10);
+    auto* head = new QHBoxLayout;
+    head->addWidget(Theme::makeLabel(tr("Export"), "heading", this));
+    head->addStretch();
+    head->addWidget(new HelpButton(QStringLiteral("export"), this));
+    lay->addLayout(head);
+
+    auto* rangeBox = new QGroupBox(tr("Range"), this);
+    auto* rr = new QHBoxLayout(rangeBox);
+    m_all = new QRadioButton(tr("Whole program (%1)").arg(timeText(project.length(), project.rate())), rangeBox);
+    m_sel = new QRadioButton(tr("Selection only"), rangeBox);
+    m_sel->setEnabled(hasSelection);
+    (hasSelection ? m_sel : m_all)->setChecked(true);
+    rr->addWidget(m_all);
+    rr->addWidget(m_sel);
+    rr->addStretch();
+    lay->addWidget(rangeBox);
+
+    auto* fileBox = new QGroupBox(tr("File"), this);
+    auto* fg = new QGridLayout(fileBox);
+    m_folder = new QLineEdit(AppSettings::lastFolder("export"), fileBox);
+    auto* browse = new QPushButton(tr("Browse…"), fileBox);
+    m_name = new QLineEdit(suggestedName, fileBox);
+    fg->addWidget(new QLabel(tr("Folder"), fileBox), 0, 0);
+    fg->addWidget(m_folder, 0, 1);
+    fg->addWidget(browse, 0, 2);
+    fg->addWidget(new QLabel(tr("Name"), fileBox), 1, 0);
+    fg->addWidget(m_name, 1, 1, 1, 2);
+    lay->addWidget(fileBox);
+    connect(browse, &QPushButton::clicked, this, [this]() {
+        const QString d = QFileDialog::getExistingDirectory(this, tr("Folder"), m_folder->text());
+        if (!d.isEmpty())
+            m_folder->setText(QDir::toNativeSeparators(d));
+    });
+
+    auto* fmtBox = new QGroupBox(tr("Formats (several can be written at once)"), this);
+    auto* g = new QGridLayout(fmtBox);
+    g->setHorizontalSpacing(12);
+    m_wav = new QCheckBox(QStringLiteral("WAV"), fmtBox);
+    m_aiff = new QCheckBox(QStringLiteral("AIFF"), fmtBox);
+    m_mp3 = new QCheckBox(QStringLiteral("MP3"), fmtBox);
+    m_wav->setChecked(true);
+    m_rate = new QComboBox(fmtBox);
+    for (int r : kProjectRates)
+        m_rate->addItem(rateName(r), r);
+    m_rate->setCurrentIndex(m_rate->findData(project.rate()));
+    m_bits = new QComboBox(fmtBox);
+    for (int f = 0; f < 4; ++f)
+        m_bits->addItem(sampleFormatName(SampleFormat(f)), f);
+    m_bits->setCurrentIndex(int(project.sampleFormat()));
+    m_dither = new QCheckBox(tr("Dither (when reducing to 16 or 24 bit)"), fmtBox);
+    m_dither->setChecked(true);
+    g->addWidget(m_wav, 0, 0);
+    g->addWidget(m_aiff, 0, 1);
+    g->addWidget(new QLabel(tr("Sample rate"), fmtBox), 0, 2);
+    g->addWidget(m_rate, 0, 3);
+    g->addWidget(new QLabel(tr("Bit depth"), fmtBox), 0, 4);
+    g->addWidget(m_bits, 0, 5);
+    g->addWidget(m_dither, 1, 2, 1, 4);
+    m_mp3Mode = new QComboBox(fmtBox);
+    m_mp3Mode->addItems({tr("Constant bit rate"), tr("Variable bit rate")});
+    m_mp3Rate = new QComboBox(fmtBox);
+    for (int k : {128, 160, 192, 224, 256, 320})
+        m_mp3Rate->addItem(QStringLiteral("%1 kbps").arg(k), k);
+    m_mp3Rate->setCurrentIndex(5);
+    m_mp3Vbr = new QComboBox(fmtBox);
+    for (int q = 0; q <= 9; ++q)
+        m_mp3Vbr->addItem(q == 0 ? tr("V0 (best)") : q == 9 ? tr("V9 (smallest)") : QStringLiteral("V%1").arg(q), q);
+    m_mp3Vbr->setCurrentIndex(2);
+    g->addWidget(m_mp3, 2, 0);
+    g->addWidget(m_mp3Mode, 2, 2, 1, 2);
+    g->addWidget(m_mp3Rate, 2, 4, 1, 2);
+    g->addWidget(m_mp3Vbr, 2, 4, 1, 2);
+    m_mp3Note = Theme::makeLabel(QString(), "note", fmtBox);
+    m_mp3Note->setWordWrap(true);
+    g->addWidget(m_mp3Note, 3, 0, 1, 6);
+    lay->addWidget(fmtBox);
+
+    m_info = Theme::makeLabel(QString(), "muted", this);
+    m_info->setWordWrap(true);
+    lay->addWidget(m_info);
+    lay->addWidget(buttons(this, tr("Export")));
+    for (QCheckBox* b : {m_wav, m_aiff, m_mp3, m_dither})
+        connect(b, &QCheckBox::toggled, this, &ExportDialog::updateState);
+    for (QComboBox* c : {m_rate, m_bits, m_mp3Mode})
+        connect(c, &QComboBox::currentIndexChanged, this, &ExportDialog::updateState);
+    updateState();
+    setMinimumWidth(640);
+}
+
+void ExportDialog::updateState()
+{
+    const bool pcm = m_wav->isChecked() || m_aiff->isChecked();
+    m_rate->setEnabled(pcm);
+    m_bits->setEnabled(pcm);
+    const auto fmt = SampleFormat(m_bits->currentData().toInt());
+    m_dither->setEnabled(pcm && (fmt == SampleFormat::Int16 || fmt == SampleFormat::Int24));
+    const bool mp3 = m_mp3->isChecked();
+    m_mp3Mode->setEnabled(mp3);
+    m_mp3Rate->setVisible(m_mp3Mode->currentIndex() == 0);
+    m_mp3Vbr->setVisible(m_mp3Mode->currentIndex() == 1);
+    m_mp3Rate->setEnabled(mp3);
+    m_mp3Vbr->setEnabled(mp3);
+    m_mp3Note->setText(tr("MP3 is written at %1 (MP3 has no 96 / 192 kHz); the program is converted when needed. %2")
+                           .arg(rateName(mp3RateFor(m_project.rate())),
+                                m_project.channels() == 1 ? tr("1CH project: mono MP3.") : tr("2CH project: joint stereo MP3.")));
+    const int threads = AppSettings::exportThreads() > 0 ? AppSettings::exportThreads() : QThread::idealThreadCount();
+    m_info->setText(tr("Channels: %1CH (as set in the project). Fast export uses %2 CPU threads; all formats are written in one pass.")
+                        .arg(m_project.channels()).arg(threads));
+}
+
+bool ExportDialog::selectionOnly() const { return m_sel->isChecked(); }
+
+std::vector<ExportTarget> ExportDialog::targets() const
+{
+    std::vector<ExportTarget> out;
+    const QString base = QDir(QDir::fromNativeSeparators(m_folder->text().trimmed())).filePath(m_name->text().trimmed());
+    WriteFormat pcm;
+    pcm.sampleRate = m_rate->currentData().toInt();
+    pcm.sampleFormat = SampleFormat(m_bits->currentData().toInt());
+    pcm.dither = m_dither->isChecked();
+    pcm.channels = m_project.channels();
+    if (m_wav->isChecked()) {
+        WriteFormat f = pcm;
+        f.type = FileType::Wav;
+        out.push_back({base + QStringLiteral(".wav"), f});
+    }
+    if (m_aiff->isChecked()) {
+        WriteFormat f = pcm;
+        f.type = FileType::Aiff;
+        out.push_back({base + QStringLiteral(".aif"), f});
+    }
+    if (m_mp3->isChecked()) {
+        WriteFormat f;
+        f.type = FileType::Mp3;
+        f.channels = m_project.channels();
+        f.sampleRate = mp3RateFor(m_project.rate());
+        f.mp3Vbr = m_mp3Mode->currentIndex() == 1;
+        f.mp3Kbps = m_mp3Rate->currentData().toInt();
+        f.mp3VbrQuality = m_mp3Vbr->currentData().toInt();
+        out.push_back({base + QStringLiteral(".mp3"), f});
+    }
+    return out;
+}
+
+void ExportDialog::accept()
+{
+    const QString folder = QDir::fromNativeSeparators(m_folder->text().trimmed());
+    if (m_name->text().trimmed().isEmpty() || folder.isEmpty() || !QFileInfo(folder).isDir()) {
+        QMessageBox::warning(this, windowTitle(), tr("Choose a folder that exists and enter a file name."));
+        return;
+    }
+    const auto t = targets();
+    if (t.empty()) {
+        QMessageBox::warning(this, windowTitle(), tr("Choose at least one format."));
+        return;
+    }
+    QStringList existing;
+    for (const auto& x : t)
+        if (QFileInfo::exists(x.path))
+            existing << QFileInfo(x.path).fileName();
+    if (!existing.isEmpty() &&
+        QMessageBox::question(this, windowTitle(), tr("These files exist already. Replace them?\n\n%1").arg(existing.join(QLatin1Char('\n')))) != QMessageBox::Yes)
+        return;
+    AppSettings::setLastFolder("export", folder);
+    QDialog::accept();
+}
+
+// ---------------------------------------------------------------- SettingsDialog
+
+SettingsDialog::SettingsDialog(QWidget* parent) : QDialog(parent)
+{
+    setWindowTitle(tr("Settings"));
+    auto* lay = new QVBoxLayout(this);
+    auto* view = new QGroupBox(tr("Display"), this);
+    auto* vf = new QFormLayout(view);
+    m_language = new QComboBox(view);
+    m_language->addItem(tr("Same as Windows"), QStringLiteral("auto"));
+    m_language->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    m_language->addItem(QStringLiteral("日本語"), QStringLiteral("ja"));
+    m_language->setCurrentIndex(std::max(0, m_language->findData(AppSettings::language())));
+    m_theme = new QComboBox(view);
+    m_theme->addItems({tr("Same as Windows"), tr("Dark"), tr("Light")});
+    m_theme->setCurrentIndex(int(AppSettings::theme()));
+    m_follow = new QCheckBox(tr("Scroll with the playhead"), view);
+    m_follow->setChecked(AppSettings::followPlayhead());
+    vf->addRow(tr("Language"), m_language);
+    vf->addRow(tr("Look"), m_theme);
+    vf->addRow(QString(), m_follow);
+    lay->addWidget(view);
+
+    auto* audio = new QGroupBox(tr("Playback"), this);
+    auto* af = new QFormLayout(audio);
+    m_device = new QComboBox(audio);
+    m_device->addItem(tr("Windows default"), QString());
+    for (const AudioDevice& d : Player::devices())
+        m_device->addItem(d.name, d.id);
+    m_device->setCurrentIndex(std::max(0, m_device->findData(AppSettings::outputDevice())));
+    af->addRow(tr("Output device"), m_device);
+    lay->addWidget(audio);
+
+    auto* edit = new QGroupBox(tr("Editing"), this);
+    auto* ef = new QFormLayout(edit);
+    m_join = new QComboBox(edit);
+    m_join->addItems({tr("Nothing (hard cut)"), tr("Crossfade"), tr("Fade out / fade in")});
+    m_join->setCurrentIndex(int(AppSettings::joinMode()));
+    m_joinMs = new QDoubleSpinBox(edit);
+    m_joinMs->setRange(0, 5000);
+    m_joinMs->setDecimals(0);
+    m_joinMs->setSuffix(QStringLiteral(" ms"));
+    m_joinMs->setValue(AppSettings::joinMs());
+    m_fade = new QComboBox(edit);
+    m_xfade = new QComboBox(edit);
+    for (int s = 0; s < kFadeShapeCount; ++s) {
+        m_fade->addItem(fadeShapeName(FadeShape(s)));
+        m_xfade->addItem(fadeShapeName(FadeShape(s)));
+    }
+    m_fade->setCurrentIndex(int(AppSettings::fadeShape()));
+    m_xfade->setCurrentIndex(int(AppSettings::crossfadeShape()));
+    m_confirm = new QCheckBox(tr("Show the import check also when the format is the same"), edit);
+    m_confirm->setChecked(AppSettings::confirmSameFormat());
+    ef->addRow(tr("At a cut"), m_join);
+    ef->addRow(tr("Length at a cut"), m_joinMs);
+    ef->addRow(tr("Fade curve"), m_fade);
+    ef->addRow(tr("Crossfade curve"), m_xfade);
+    ef->addRow(QString(), m_confirm);
+    lay->addWidget(edit);
+
+    auto* exp = new QGroupBox(tr("Export and cache"), this);
+    auto* xf = new QFormLayout(exp);
+    m_threads = new QSpinBox(exp);
+    m_threads->setRange(0, 256);
+    m_threads->setSpecialValueText(tr("All (%1)").arg(QThread::idealThreadCount()));
+    m_threads->setValue(AppSettings::exportThreads());
+    xf->addRow(tr("Export threads"), m_threads);
+    auto* cacheRow = new QHBoxLayout;
+    m_cache = new QLabel(exp);
+    auto* clear = new QPushButton(tr("Clear"), exp);
+    cacheRow->addWidget(m_cache, 1);
+    cacheRow->addWidget(clear);
+    xf->addRow(tr("Decoded audio"), cacheRow);
+    const auto showCache = [this]() {
+        m_cache->setText(tr("%1 MB in %2").arg(cacheSize(AppSettings::cacheDir()) / 1048576).arg(QDir::toNativeSeparators(AppSettings::cacheDir())));
+    };
+    showCache();
+    connect(clear, &QPushButton::clicked, this, [showCache]() {
+        clearCache(AppSettings::cacheDir());
+        showCache();
+    });
+    lay->addWidget(exp);
+    lay->addWidget(buttons(this, tr("OK")));
+    setMinimumWidth(560);
+}
+
+void SettingsDialog::accept()
+{
+    m_languageChanged = m_language->currentData().toString() != AppSettings::language();
+    AppSettings::setLanguage(m_language->currentData().toString());
+    AppSettings::setTheme(Theme::Mode(m_theme->currentIndex()));
+    AppSettings::setOutputDevice(m_device->currentData().toString());
+    AppSettings::setJoinMode(JoinMode(m_join->currentIndex()));
+    AppSettings::setJoinMs(m_joinMs->value());
+    AppSettings::setFadeShape(FadeShape(m_fade->currentIndex()));
+    AppSettings::setCrossfadeShape(FadeShape(m_xfade->currentIndex()));
+    AppSettings::setConfirmSameFormat(m_confirm->isChecked());
+    AppSettings::setFollowPlayhead(m_follow->isChecked());
+    AppSettings::setExportThreads(m_threads->value());
+    QDialog::accept();
+}
+
+// ---------------------------------------------------------------- GainDialog
+
+GainDialog::GainDialog(QWidget* parent) : QDialog(parent)
+{
+    setWindowTitle(tr("Clip gain"));
+    auto* lay = new QVBoxLayout(this);
+    lay->addWidget(Theme::makeLabel(tr("Raise or lower the selected range by:"), "muted", this));
+    m_gain = new QDoubleSpinBox(this);
+    m_gain->setRange(-48, 24);
+    m_gain->setDecimals(1);
+    m_gain->setSuffix(QStringLiteral(" dB"));
+    m_gain->setValue(0);
+    lay->addWidget(m_gain);
+    lay->addWidget(buttons(this, tr("Apply")));
+}
+
+double GainDialog::gainDb() const { return m_gain->value(); }
+
+// ---------------------------------------------------------------- About
+
+void showAbout(QWidget* parent)
+{
+    QDialog d(parent);
+    d.setWindowTitle(QCoreApplication::translate("tc::Dialogs", "About Tapecut"));
+    auto* lay = new QVBoxLayout(&d);
+    lay->setSpacing(8);
+    auto* head = new QHBoxLayout;
+    auto* icon = new QLabel(&d);
+    icon->setPixmap(QApplication::windowIcon().pixmap(64, 64));
+    head->addWidget(icon);
+    auto* names = new QVBoxLayout;
+    names->addWidget(Theme::makeLabel(QStringLiteral("Tapecut"), "heading", &d));
+    names->addWidget(Theme::makeLabel(QCoreApplication::translate("tc::Dialogs", "Version %1").arg(QStringLiteral(TAPECUT_VERSION)), "muted", &d));
+    head->addLayout(names, 1);
+    lay->addLayout(head);
+    auto* text = new QLabel(&d);
+    text->setTextFormat(Qt::RichText);
+    text->setOpenExternalLinks(true);
+    text->setWordWrap(true);
+    text->setText(QCoreApplication::translate("tc::Dialogs",
+        "<p>Two-channel audio editor (non-destructive).</p>"
+        "<p>%1<br>Published by %2<br>"
+        "<a href=\"https://apps.fhs.co.jp/tapecut/\">apps.fhs.co.jp/tapecut</a> · apps@fhs.fukuoka.jp</p>"
+        "<p>This program is free software under the GNU General Public License version 3. "
+        "It comes with no warranty.</p>"
+        "<p>It uses Qt (LGPL-3.0), LAME (LGPL-2.0-or-later) for MP3 writing, minimp3 (CC0) for MP3 reading and "
+        "libsamplerate (BSD-2-Clause) for sample-rate conversion. Their licences are in the “licenses” folder of the installation.</p>")
+        .arg(QStringLiteral(TAPECUT_COPYRIGHT), QStringLiteral(TAPECUT_COMPANY)));
+    lay->addWidget(text);
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Close, &d);
+    box->button(QDialogButtonBox::Close)->setText(QCoreApplication::translate("tc::Dialogs", "Close"));
+    auto* lic = box->addButton(QCoreApplication::translate("tc::Dialogs", "Licences"), QDialogButtonBox::ActionRole);
+    QObject::connect(lic, &QPushButton::clicked, &d, []() {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("licenses"))));
+    });
+    QObject::connect(box, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    lay->addWidget(box);
+    d.setMinimumWidth(480);
+    d.exec();
+}
+
+} // namespace tc

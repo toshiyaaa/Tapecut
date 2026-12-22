@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: GPL-3.0-only
+#include "Timeline.h"
+
+#include <QCoreApplication>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numbers>
+
+namespace tc {
+
+double fadeCurve(FadeShape shape, double x)
+{
+    x = std::clamp(x, 0.0, 1.0);
+    switch (shape) {
+    case FadeShape::Linear: return x;
+    case FadeShape::EqualPower: return std::sin(x * std::numbers::pi / 2.0);
+    case FadeShape::Fast: return 1.0 - (1.0 - x) * (1.0 - x);
+    case FadeShape::Slow: return x * x;
+    case FadeShape::SCurve: return 0.5 - 0.5 * std::cos(x * std::numbers::pi);
+    }
+    return x;
+}
+
+QString fadeShapeName(FadeShape shape)
+{
+    switch (shape) {
+    case FadeShape::Linear: return QCoreApplication::translate("tc", "Linear");
+    case FadeShape::EqualPower: return QCoreApplication::translate("tc", "Equal power");
+    case FadeShape::Fast: return QCoreApplication::translate("tc", "Fast");
+    case FadeShape::Slow: return QCoreApplication::translate("tc", "Slow");
+    case FadeShape::SCurve: return QCoreApplication::translate("tc", "S-curve");
+    }
+    return {};
+}
+
+int64_t totalLength(const ClipList& clips)
+{
+    int64_t n = 0;
+    for (const Clip& c : clips)
+        n += c.length;
+    return n;
+}
+
+int64_t clipStart(const ClipList& clips, int index)
+{
+    int64_t t = 0;
+    for (int i = 0; i < index && i < int(clips.size()); ++i)
+        t += clips[size_t(i)].length;
+    return t;
+}
+
+int clipAt(const ClipList& clips, int64_t t)
+{
+    int64_t start = 0;
+    for (int i = 0; i < int(clips.size()); ++i) {
+        if (t < start + clips[size_t(i)].length)
+            return i;
+        start += clips[size_t(i)].length;
+    }
+    return int(clips.size());
+}
+
+int splitAt(ClipList& clips, int64_t t)
+{
+    int64_t start = 0;
+    for (int i = 0; i < int(clips.size()); ++i) {
+        Clip& c = clips[size_t(i)];
+        if (t == start)
+            return i;
+        if (t < start + c.length) {
+            const int64_t leftLen = t - start;
+            Clip right = c;
+            right.srcStart += leftLen;
+            right.length -= leftLen;
+            right.xfade = 0;
+            // The fade curves continue across the split.
+            if (c.fadeIn > 0 && c.fadeInOffset + leftLen < c.fadeIn)
+                right.fadeInOffset = c.fadeInOffset + leftLen;
+            else
+                right.fadeIn = right.fadeInOffset = 0;
+            if (c.fadeOut > 0 && c.fadeOutOffset + right.length < c.fadeOut)
+                c.fadeOutOffset += right.length;
+            else
+                c.fadeOut = c.fadeOutOffset = 0;
+            c.length = leftLen;
+            clips.insert(clips.begin() + i + 1, right);
+            return i + 1;
+        }
+        start += c.length;
+    }
+    return int(clips.size());
+}
+
+ClipList extract(const ClipList& clips, int64_t a, int64_t b)
+{
+    ClipList tmp = clips;
+    splitAt(tmp, a);
+    splitAt(tmp, b);
+    const int ia = splitAt(tmp, a);
+    const int ib = splitAt(tmp, b);
+    ClipList out(tmp.begin() + ia, tmp.begin() + std::max(ia, ib));
+    if (!out.empty())
+        out.front().xfade = 0;
+    return out;
+}
+
+void erase(ClipList& clips, int64_t a, int64_t b)
+{
+    if (b <= a)
+        return;
+    splitAt(clips, a);
+    splitAt(clips, b);
+    const int ia = splitAt(clips, a);
+    const int ib = splitAt(clips, b);
+    clips.erase(clips.begin() + ia, clips.begin() + ib);
+}
+
+void insert(ClipList& clips, int64_t t, const ClipList& piece)
+{
+    const int i = splitAt(clips, t);
+    clips.insert(clips.begin() + i, piece.begin(), piece.end());
+}
+
+void mergeAdjacent(ClipList& clips)
+{
+    for (size_t i = 1; i < clips.size();) {
+        Clip& a = clips[i - 1];
+        const Clip& b = clips[i];
+        const bool continues = a.source == b.source && (a.source < 0 || b.srcStart == a.srcStart + a.length);
+        // A fade-in that runs past a's end must go on in b; otherwise b has none.
+        const bool aFadeInGoesOn = a.fadeIn > 0 && a.fadeInOffset + a.length < a.fadeIn;
+        const bool fadeInOk = aFadeInGoesOn
+            ? (b.fadeIn == a.fadeIn && b.fadeInOffset == a.fadeInOffset + a.length && b.fadeInShape == a.fadeInShape)
+            : b.fadeIn == 0;
+        // A fade-out that starts before b must come from a; otherwise a has none.
+        const bool bFadeOutFromBefore = b.fadeOut > 0 && b.fadeOutOffset + b.length < b.fadeOut;
+        const bool fadeOutOk = bFadeOutFromBefore
+            ? (a.fadeOut == b.fadeOut && a.fadeOutOffset == b.fadeOutOffset + b.length && a.fadeOutShape == b.fadeOutShape)
+            : a.fadeOut == 0;
+        if (continues && a.gainDb == b.gainDb && fadeInOk && fadeOutOk && b.xfade == 0) {
+            a.length += b.length;
+            a.fadeOut = b.fadeOut;
+            a.fadeOutOffset = b.fadeOutOffset;
+            a.fadeOutShape = b.fadeOutShape;
+            clips.erase(clips.begin() + long(i));
+        } else {
+            ++i;
+        }
+    }
+}
+
+void treatJoin(ClipList& clips, int64_t t, const JoinSettings& js)
+{
+    const int i = splitAt(clips, t);
+    if (i <= 0 || i >= int(clips.size()))
+        return;
+    Clip& a = clips[size_t(i - 1)];
+    Clip& b = clips[size_t(i)];
+    switch (js.mode) {
+    case JoinMode::None:
+        break;
+    case JoinMode::Crossfade:
+        b.xfade = js.frames;
+        break;
+    case JoinMode::Fades:
+        a.fadeOut = std::min(js.frames, a.length);
+        a.fadeOutOffset = 0;
+        a.fadeOutShape = js.shape;
+        b.fadeIn = std::min(js.frames, b.length);
+        b.fadeInOffset = 0;
+        b.fadeInShape = js.shape;
+        break;
+    }
+}
+
+static void rangeIndices(ClipList& clips, int64_t a, int64_t b, int* ia, int* ib)
+{
+    splitAt(clips, a);
+    splitAt(clips, b);
+    *ia = splitAt(clips, a);
+    *ib = splitAt(clips, b);
+}
+
+void fadeInRange(ClipList& clips, int64_t a, int64_t b, FadeShape shape)
+{
+    if (b <= a)
+        return;
+    int ia, ib;
+    rangeIndices(clips, a, b, &ia, &ib);
+    int64_t t = a;
+    for (int i = ia; i < ib; ++i) {
+        Clip& c = clips[size_t(i)];
+        c.fadeIn = b - a;
+        c.fadeInOffset = t - a;
+        c.fadeInShape = shape;
+        t += c.length;
+    }
+}
+
+void fadeOutRange(ClipList& clips, int64_t a, int64_t b, FadeShape shape)
+{
+    if (b <= a)
+        return;
+    int ia, ib;
+    rangeIndices(clips, a, b, &ia, &ib);
+    int64_t t = a;
+    for (int i = ia; i < ib; ++i) {
+        Clip& c = clips[size_t(i)];
+        t += c.length;
+        c.fadeOut = b - a;
+        c.fadeOutOffset = b - t;
+        c.fadeOutShape = shape;
+    }
+}
+
+void clearFades(ClipList& clips, int64_t a, int64_t b)
+{
+    int64_t t = 0;
+    for (Clip& c : clips) {
+        if (t < b && t + c.length > a) {
+            c.fadeIn = c.fadeInOffset = c.fadeOut = c.fadeOutOffset = 0;
+            c.xfade = 0;
+        }
+        t += c.length;
+    }
+}
+
+void gainRange(ClipList& clips, int64_t a, int64_t b, double addDb)
+{
+    if (b <= a)
+        return;
+    int ia, ib;
+    rangeIndices(clips, a, b, &ia, &ib);
+    for (int i = ia; i < ib; ++i)
+        clips[size_t(i)].gainDb = std::clamp(clips[size_t(i)].gainDb + addDb, -96.0, 48.0);
+}
+
+// ---------------------------------------------------------------- RenderPlan
+
+RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShape crossfadeShape)
+    : m_xShape(crossfadeShape)
+{
+    int64_t t = 0;
+    for (const Clip& c : clips) {
+        if (c.length <= 0)
+            continue;
+        Item it;
+        auto found = sources.find(c.source);
+        if (c.source >= 0 && found != sources.end())
+            it.src = found->second;
+        it.sourceId = c.source;
+        it.missing = c.source >= 0 && !it.src;
+        it.start = t;
+        it.srcStart = c.srcStart;
+        it.length = c.length;
+        if (it.src) // never read past the source (a project opened with a shorter file)
+            it.length = std::max<int64_t>(0, std::min(it.length, it.src->frames - it.srcStart));
+        it.fadeIn = c.fadeIn;
+        it.fadeInOffset = std::clamp<int64_t>(c.fadeInOffset, 0, c.fadeIn);
+        it.fadeOut = c.fadeOut;
+        it.fadeOutOffset = std::clamp<int64_t>(c.fadeOutOffset, 0, c.fadeOut);
+        it.fadeInShape = c.fadeInShape;
+        it.fadeOutShape = c.fadeOutShape;
+        it.gain = std::pow(10.0, c.gainDb / 20.0);
+        // Crossfade with the previous item, using material beyond the cut points.
+        if (!m_items.empty() && c.xfade > 1) {
+            Item& p = m_items.back();
+            constexpr int64_t kInf = std::numeric_limits<int64_t>::max() / 4;
+            const int64_t afterPrev = p.src ? p.src->frames - (p.srcStart + p.length) : kInf;
+            const int64_t beforeThis = it.src ? it.srcStart : kInf;
+            const int64_t h = std::min({c.xfade / 2, afterPrev, beforeThis, p.length / 2, c.length / 2});
+            if (h > 0) {
+                p.post = h;
+                it.pre = h;
+            }
+        }
+        m_items.push_back(it);
+        t += c.length; // the timeline keeps the clip's length even if the source is short
+    }
+    m_length = t;
+    m_ends.reserve(m_items.size());
+    for (size_t i = 0; i < m_items.size(); ++i) {
+        // A previous item's overlap can only reach into this one, so ends stay sorted.
+        m_ends.push_back(m_items[i].start + m_items[i].length + m_items[i].post);
+    }
+    for (size_t i = 1; i < m_ends.size(); ++i)
+        m_ends[i] = std::max(m_ends[i], m_ends[i - 1]);
+}
+
+double RenderPlan::gainAt(int i, int64_t t) const
+{
+    const Item& it = m_items[size_t(i)];
+    double g = it.gain;
+    const int64_t rel = t - it.start;
+    if (it.fadeIn > 0 && rel + it.fadeInOffset < it.fadeIn)
+        g *= fadeCurve(it.fadeInShape, double(rel + it.fadeInOffset) / double(it.fadeIn));
+    const int64_t toEnd = it.start + it.length - t; // 1 at the last frame
+    if (it.fadeOut > 0 && toEnd + it.fadeOutOffset <= it.fadeOut)
+        g *= fadeCurve(it.fadeOutShape, double(toEnd + it.fadeOutOffset - 1) / double(it.fadeOut));
+    if (it.pre > 0 && rel < it.pre) {
+        const double u = double(rel + it.pre) / double(2 * it.pre);
+        g *= fadeCurve(m_xShape, u);
+    }
+    if (it.post > 0 && toEnd <= it.post) {
+        const double u = double(it.post - toEnd) / double(2 * it.post);
+        g *= fadeCurve(m_xShape, 1.0 - u);
+    }
+    return g;
+}
+
+void RenderPlan::render(int64_t pos, int frames, float* L, float* R) const
+{
+    std::fill(L, L + frames, 0.0f);
+    std::fill(R, R + frames, 0.0f);
+    if (m_items.empty() || frames <= 0)
+        return;
+    const int64_t endPos = pos + frames;
+    size_t i = size_t(std::upper_bound(m_ends.begin(), m_ends.end(), pos) - m_ends.begin());
+    for (; i < m_items.size(); ++i) {
+        const Item& it = m_items[i];
+        const int64_t from = std::max(pos, it.start - it.pre);
+        const int64_t to = std::min(endPos, it.start + it.length + it.post);
+        if (it.start - it.pre >= endPos)
+            break;
+        if (from >= to || !it.src)
+            continue;
+        const Source& s = *it.src;
+        const float* d = s.samples();
+        const int ch = s.channels;
+        // Frames with a constant gain (no fade or crossfade) are copied without the curve.
+        const int64_t plainFrom = it.start + std::max(it.fadeIn > 0 ? it.fadeIn - it.fadeInOffset : 0, it.pre);
+        const int64_t plainTo = it.start + it.length - std::max(it.fadeOut > 0 ? it.fadeOut - it.fadeOutOffset : 0, it.post);
+        const float gain = float(it.gain);
+        for (int64_t t = from; t < to; ++t) {
+            const int64_t sf = it.srcStart + (t - it.start);
+            if (sf < 0 || sf >= s.frames)
+                continue;
+            const float g = (t >= plainFrom && t < plainTo) ? gain : float(gainAt(int(i), t));
+            const size_t o = size_t(t - pos);
+            if (ch == 2) {
+                L[o] += d[sf * 2] * g;
+                R[o] += d[sf * 2 + 1] * g;
+            } else {
+                const float v = d[sf] * g;
+                L[o] += v;
+                R[o] += v;
+            }
+        }
+    }
+}
+
+} // namespace tc
