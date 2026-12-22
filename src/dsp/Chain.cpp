@@ -365,6 +365,18 @@ struct Chain::Impl {
     bool gateOpen = false;
     // Compressor
     double compEnv = 0;
+    // De-esser
+    double deDesigned = 0;
+    Coefs deHp{}, deLp{};
+    BiquadState deState[2][2];   // high band: two Butterworth high-pass stages (Linkwitz-Riley 24 dB/oct), two channels
+    BiquadState deLpState[2][2]; // low band: the matching low-pass stages
+    double deEnv = 0, deGr = 0;
+    std::vector<float> deBand[2];
+    // DC notch (one pole, one zero at 0 Hz)
+    double dcX[2] = {0, 0}, dcY[2] = {0, 0};
+    // Dither removal
+    double drEnv = 0, drGain = 1;
+    int64_t drHoldLeft = 0;
 };
 
 Chain::Chain(int rate) : d(std::make_unique<Impl>(rate))
@@ -408,12 +420,43 @@ void Chain::reset()
     d->gateHoldLeft = 0;
     d->gateOpen = false;
     d->compEnv = 0;
+    d->dcX[0] = d->dcX[1] = d->dcY[0] = d->dcY[1] = 0;
+    for (auto& st : d->deState)
+        for (auto& ch : st)
+            ch = {};
+    for (auto& st : d->deLpState)
+        for (auto& ch : st)
+            ch = {};
+    d->deEnv = d->deGr = 0;
+    d->drEnv = 0;
+    d->drGain = 1;
+    d->drHoldLeft = 0;
 }
 
 int Chain::process(float* L, float* R, int n)
 {
     const ChainParams& p = *d->params;
     const int rate = d->rate;
+
+    // 0. DC notch: y = x - x[-1] + r * y[-1] (a zero at 0 Hz, the pole sets the corner)
+    if (p.dcOn) {
+        const double r = std::exp(-2.0 * std::numbers::pi * std::clamp(p.dcHz, 1.0, 20.0) / rate);
+        float* ch[2] = {L, R};
+        for (int c = 0; c < 2; ++c) {
+            double x1 = d->dcX[c], y1 = d->dcY[c];
+            float* x = ch[c];
+            for (int i = 0; i < n; ++i) {
+                const double y = double(x[i]) - x1 + r * y1;
+                x1 = x[i];
+                y1 = y;
+                x[i] = float(y);
+            }
+            d->dcX[c] = x1;
+            d->dcY[c] = y1;
+        }
+    } else {
+        d->dcX[0] = d->dcX[1] = d->dcY[0] = d->dcY[1] = 0;
+    }
 
     // 1. Channels: polarity, then mono.
     if (p.invertL)
@@ -488,6 +531,54 @@ int Chain::process(float* L, float* R, int n)
         }
     }
 
+    // 4b. De-esser: a Linkwitz-Riley crossover splits the sound at the frequency (low + high
+    // add up to the input with a flat level); the high band is the side chain and only it is
+    // lowered: out = low + high * g.
+    if (p.deOn) {
+        if (d->deDesigned != p.deFreqHz) {
+            EqBand hp;
+            hp.on = true;
+            hp.type = EqType::HighPass;
+            hp.freq = std::clamp(p.deFreqHz, 1000.0, rate * 0.45);
+            hp.q = 0.707;
+            hp.slope = 12;
+            d->deHp = designBand(hp, rate).c[0];
+            hp.type = EqType::LowPass;
+            d->deLp = designBand(hp, rate).c[0];
+            d->deDesigned = p.deFreqHz;
+        }
+        for (int c = 0; c < channels; ++c) {
+            auto& band = d->deBand[c];
+            if (int(band.size()) < n)
+                band.resize(size_t(n));
+            for (int i = 0; i < n; ++i) {
+                const double x = io[c][i];
+                band[size_t(i)] = float(d->deState[1][c].run(d->deHp, d->deState[0][c].run(d->deHp, x)));
+                io[c][i] = float(d->deLpState[1][c].run(d->deLp, d->deLpState[0][c].run(d->deLp, x))); // the low band
+            }
+        }
+        const double envAtt = timeCoef(0.5, rate), envRel = timeCoef(60.0, rate);
+        const double grAtt = timeCoef(1.0, rate), grRel = timeCoef(80.0, rate);
+        double deepest = 0;
+        for (int i = 0; i < n; ++i) {
+            double s = std::abs(d->deBand[0][size_t(i)]);
+            if (channels == 2) s = std::max(s, double(std::abs(d->deBand[1][size_t(i)])));
+            d->deEnv = s > d->deEnv ? envAtt * d->deEnv + (1 - envAtt) * s : envRel * d->deEnv + (1 - envRel) * s;
+            const double target = std::clamp((gainToDb(d->deEnv) - p.deThresholdDb) * 0.75, 0.0, std::max(0.0, p.deRangeDb));
+            d->deGr = target > d->deGr ? grAtt * d->deGr + (1 - grAtt) * target : grRel * d->deGr + (1 - grRel) * target;
+            const float g = float(dbToGain(-d->deGr));
+            for (int c = 0; c < channels; ++c) {
+                const float bnd = d->deBand[c][size_t(i)];
+                io[c][i] = p.deListen ? bnd : io[c][i] + bnd * g;
+            }
+            deepest = std::max(deepest, d->deGr);
+        }
+        m_deGr.store(float(deepest), std::memory_order_relaxed);
+    } else {
+        d->deEnv = d->deGr = 0;
+        m_deGr.store(0.0f, std::memory_order_relaxed);
+    }
+
     // 5. Compressor (feed-forward, stereo linked, smoothed in dB)
     if (p.compOn) {
         const double att = timeCoef(std::max(0.05, p.compAttackMs), rate);
@@ -520,6 +611,42 @@ int Chain::process(float* L, float* R, int n)
 
     // 7. Limiter (always delays by its look-ahead)
     m_limGr.store(d->lim.process(io, channels, n), std::memory_order_relaxed);
+
+    // 8. Dither removal: when the level stays below the threshold (dither, the last bits of
+    // noise), the output fades to exact zeros; it opens at once when sound comes back.
+    if (p.drOn) {
+        const double thr = dbToGain(p.drThresholdDb);
+        const double det = timeCoef(2.0, rate);
+        const double fade = 1.0 - timeCoef(4.0, rate);
+        const int64_t hold = int64_t(0.05 * rate);
+        bool silent = false;
+        for (int i = 0; i < n; ++i) {
+            double peak = std::abs(L[i]);
+            if (channels == 2) peak = std::max(peak, double(std::abs(R[i])));
+            d->drEnv = std::max(peak, d->drEnv * det);
+            if (d->drEnv >= thr) {
+                d->drHoldLeft = hold;
+                d->drGain = 1.0;
+            } else if (d->drHoldLeft > 0) {
+                --d->drHoldLeft;
+            } else {
+                d->drGain -= d->drGain * fade;
+                if (d->drGain < 1e-4)
+                    d->drGain = 0.0;
+            }
+            if (d->drGain < 1.0) {
+                const float g = float(d->drGain);
+                L[i] = g > 0 ? L[i] * g : 0.0f;
+                if (channels == 2) R[i] = g > 0 ? R[i] * g : 0.0f;
+                silent = silent || g == 0.0f;
+            }
+        }
+        m_drSilent.store(silent, std::memory_order_relaxed);
+    } else {
+        d->drGain = 1.0;
+        d->drHoldLeft = 0;
+        m_drSilent.store(false, std::memory_order_relaxed);
+    }
 
     if (channels == 1)
         std::copy(L, L + n, R);

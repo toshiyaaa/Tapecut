@@ -429,10 +429,6 @@
             <translation>リミッターのリリース</translation>
         </message>
         <message>
-            <source>The limiter looks 1.5 ms ahead, so peaks never go above the ceiling. The master gain is applied before it.</source>
-            <translation>リミッターは 1.5 ms 先を見て動くので、ピークが上限を超えることはありません。マスターゲインはリミッターの前にかかります。</translation>
-        </message>
-        <message>
             <source>Limiter on/off</source>
             <translation>リミッターのオン／オフ</translation>
         </message>
@@ -660,6 +656,98 @@
             <source>This is not a Tapecut preset.</source>
             <translation>Tapecut のプリセットではありません。</translation>
         </message>
+        <message>
+            <source>De-esser</source>
+            <translation>ディエッサー</translation>
+        </message>
+        <message>
+            <source>DC notch</source>
+            <translation>DC ノッチ</translation>
+        </message>
+        <message>
+            <source>DC notch on/off</source>
+            <translation>DC ノッチ オン・オフ</translation>
+        </message>
+        <message>
+            <source>Frequency</source>
+            <translation>周波数</translation>
+        </message>
+        <message>
+            <source>DC notch frequency</source>
+            <translation>DC ノッチの周波数</translation>
+        </message>
+        <message>
+            <source>Measure the DC offset</source>
+            <translation>DC オフセットを測る</translation>
+        </message>
+        <message>
+            <source>Measures the offset of the selection (or of the whole program) before the effects.</source>
+            <translation>選択範囲（なければ全体）のずれを、エフェクトの前で測ります。</translation>
+        </message>
+        <message>
+            <source>Find momentary peaks and set up</source>
+            <translation>一瞬のピークを見つけて設定</translation>
+        </message>
+        <message>
+            <source>Finds short, sudden peaks (a knock, a burst of a laugh, a plosive) in the selection or the whole program, and sets the compressor to catch only them.</source>
+            <translation>選択範囲（なければ全体）から、急に大きくなる短い音（たたく音、笑い声の頭、息が当たった音など）を探し、その音だけにかかるようにコンプレッサーを設定します。</translation>
+        </message>
+        <message>
+            <source>De-esser on/off</source>
+            <translation>ディエッサー オン・オフ</translation>
+        </message>
+        <message>
+            <source>LISTEN</source>
+            <translation>LISTEN</translation>
+        </message>
+        <message>
+            <source>De-esser: listen to the band</source>
+            <translation>ディエッサー：帯域を聞く</translation>
+        </message>
+        <message>
+            <source>Hear only the band the de-esser works on, to find the frequency of the “s” sounds</source>
+            <translation>ディエッサーが抑える帯域だけを聞いて、「さ行」の周波数を探します</translation>
+        </message>
+        <message>
+            <source>De-esser frequency</source>
+            <translation>ディエッサーの周波数</translation>
+        </message>
+        <message>
+            <source>De-esser threshold</source>
+            <translation>ディエッサーのスレッショルド</translation>
+        </message>
+        <message>
+            <source>De-esser range</source>
+            <translation>ディエッサーのレンジ</translation>
+        </message>
+        <message>
+            <source>Lowers only the high band (from the frequency up) while the “s”, “sh” and “ts” sounds are loud; the rest of the voice stays as it is. Turn on LISTEN to hear the band and find the frequency (about 5–8 kHz for most voices), then lower the threshold until the “s” sounds soften.</source>
+            <translation>「さ・し・す・せ・そ」「しゃ」「つ」などが大きいときだけ、高い帯域（周波数から上）を下げます。声のほかの部分はそのままです。LISTEN を点けて帯域を聞き、周波数（多くの声で 5〜8 kHz）を合わせてから、「さ行」がやわらぐまでスレッショルドを下げます。</translation>
+        </message>
+        <message>
+            <source>Dither removal</source>
+            <translation>ディザー除去</translation>
+        </message>
+        <message>
+            <source>Dither removal on/off</source>
+            <translation>ディザー除去 オン・オフ</translation>
+        </message>
+        <message>
+            <source>Dither removal threshold</source>
+            <translation>ディザー除去のスレッショルド</translation>
+        </message>
+        <message>
+            <source>SILENCE</source>
+            <translation>無音</translation>
+        </message>
+        <message>
+            <source>Lit while the output is made true digital silence</source>
+            <translation>出力を本当のデジタル無音にしているあいだ点きます</translation>
+        </message>
+        <message>
+            <source>The limiter looks 1.5 ms ahead, so peaks never go above the ceiling. The master gain is applied before it. Dither removal comes last: where only dither or the last bits of noise remain, the output becomes true digital silence (and export adds no dither there).</source>
+            <translation>リミッターは 1.5 ms 先を見るので、ピークが上限を超えることはありません。マスターゲインはその前にかかります。ディザー除去はいちばん最後で、ディザーや最後の数ビットのノイズしか残っていないところを、本当のデジタル無音にします（書き出しでもそこにはディザーを加えません）。</translation>
+        </message>
     </context>
     <context>
         <name>tc::EqGraph</name>
@@ -858,6 +946,10 @@
         <message>
             <source>Effect presets</source>
             <translation>エフェクトのプリセット</translation>
+        </message>
+        <message>
+            <source>De-esser</source>
+            <translation>ディエッサー</translation>
         </message>
     </context>
     <context>
@@ -1067,10 +1159,6 @@
         <message>
             <source>Clip gain…</source>
             <translation>クリップのゲイン…</translation>
-        </message>
-        <message>
-            <source>Normalize to −1 dBFS</source>
-            <translation>−1 dBFS にノーマライズ</translation>
         </message>
         <message>
             <source>Zoom in</source>
@@ -1790,6 +1878,82 @@ Look for it?</source>
             <source>User manual (PDF)</source>
             <translation>ユーザーマニュアル（PDF）</translation>
         </message>
+        <message>
+            <source>Normalize (peak) to −1 dBFS</source>
+            <translation>ノーマライズ（ピーク）−1 dBFS</translation>
+        </message>
+        <message>
+            <source>Normalize (average)…</source>
+            <translation>ノーマライズ（平均）…</translation>
+        </message>
+        <message>
+            <source>Measure the DC offset</source>
+            <translation>DC オフセットを測る</translation>
+        </message>
+        <message>
+            <source>Find momentary peaks and set up the compressor</source>
+            <translation>一瞬のピークを見つけてコンプレッサーを設定</translation>
+        </message>
+        <message>
+            <source>De-esser</source>
+            <translation>ディエッサー</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>キャンセル</translation>
+        </message>
+        <message>
+            <source>Measuring the level…</source>
+            <translation>音量を測っています…</translation>
+        </message>
+        <message>
+            <source>The range is too short or too quiet to measure.</source>
+            <translation>範囲が短すぎるか小さすぎて、測れません。</translation>
+        </message>
+        <message>
+            <source>Normalize (average)</source>
+            <translation>ノーマライズ（平均）</translation>
+        </message>
+        <message>
+            <source>Limiter on/off</source>
+            <translation>リミッターのオン／オフ</translation>
+        </message>
+        <message>
+            <source>Normalized: %1%2 dB (the average is now %3 %4, before the effects)</source>
+            <translation>ノーマライズしました：%1%2 dB（平均がエフェクト前で %3 %4 になりました）</translation>
+        </message>
+        <message>
+            <source>Measuring the DC offset…</source>
+            <translation>DC オフセットを測っています…</translation>
+        </message>
+        <message>
+            <source>Offset: L %1 · R %2</source>
+            <translation>ずれ：L %1・R %2</translation>
+        </message>
+        <message>
+            <source>Almost none: no need for the notch.</source>
+            <translation>ほとんどありません。DC ノッチは不要です。</translation>
+        </message>
+        <message>
+            <source>There is an offset: turn on the DC notch.</source>
+            <translation>ずれがあります。DC ノッチをオンにしてください。</translation>
+        </message>
+        <message>
+            <source>Looking for momentary peaks…</source>
+            <translation>一瞬のピークを探しています…</translation>
+        </message>
+        <message>
+            <source>No momentary peaks were found: the compressor was not changed.</source>
+            <translation>一瞬のピークは見つかりませんでした。コンプレッサーは変えていません。</translation>
+        </message>
+        <message>
+            <source>Compressor: set from the peaks</source>
+            <translation>コンプレッサー：ピークから設定</translation>
+        </message>
+        <message>
+            <source>%1 momentary peaks found (red marks on the waveform; the loudest %2 dBFS). Threshold %3 dB, ratio %4 : 1, attack 0.5 ms — play to check.</source>
+            <translation>一瞬のピークが %1 か所見つかりました（波形の赤い印。いちばん大きいもの %2 dBFS）。スレッショルド %3 dB、レシオ %4 : 1、アタック 0.5 ms にしました。再生して確かめてください。</translation>
+        </message>
     </context>
     <context>
         <name>tc::MarkerPanel</name>
@@ -2135,6 +2299,77 @@ Look for it?</source>
         <message>
             <source>Create</source>
             <translation>作成</translation>
+        </message>
+    </context>
+    <context>
+        <name>tc::NormalizeDialog</name>
+        <message>
+            <source>Normalize to an average level</source>
+            <translation>平均の音量にノーマライズ</translation>
+        </message>
+        <message>
+            <source>Now (before the effects): loudness %1 LUFS · RMS %2 dBFS · peak %3 dBFS</source>
+            <translation>いま（エフェクト前）：ラウドネス %1 LUFS・RMS %2 dBFS・ピーク %3 dBFS</translation>
+        </message>
+        <message>
+            <source>Loudness (LUFS, how loud it sounds)</source>
+            <translation>ラウドネス（LUFS、耳で聞いた大きさ）</translation>
+        </message>
+        <message>
+            <source>RMS (the average of the waveform)</source>
+            <translation>RMS（波形の平均）</translation>
+        </message>
+        <message>
+            <source>Measure by</source>
+            <translation>測り方</translation>
+        </message>
+        <message>
+            <source>Target</source>
+            <translation>目標</translation>
+        </message>
+        <message>
+            <source>Common:</source>
+            <translation>よく使う値：</translation>
+        </message>
+        <message>
+            <source>Broadcast −24 (Japan)</source>
+            <translation>放送 −24（日本）</translation>
+        </message>
+        <message>
+            <source>Broadcast −23 (EBU)</source>
+            <translation>放送 −23（EBU）</translation>
+        </message>
+        <message>
+            <source>Podcast −16</source>
+            <translation>ポッドキャスト −16</translation>
+        </message>
+        <message>
+            <source>Streaming −14</source>
+            <translation>配信 −14</translation>
+        </message>
+        <message>
+            <source>Turn on the limiter so the peaks stay under the ceiling</source>
+            <translation>リミッターをオンにして、ピークを上限の下に収める</translation>
+        </message>
+        <message>
+            <source>Normalize</source>
+            <translation>ノーマライズ</translation>
+        </message>
+        <message>
+            <source>This range is too short or too quiet to measure.</source>
+            <translation>この範囲は短すぎるか小さすぎて、測れません。</translation>
+        </message>
+        <message>
+            <source>Change: %1 dB · the peak becomes %2 dBFS</source>
+            <translation>変化：%1 dB・ピークは %2 dBFS になります</translation>
+        </message>
+        <message>
+            <source>Above the limiter's ceiling (%1 dBFS): the limiter will hold the peaks.</source>
+            <translation>リミッターの上限（%1 dBFS）を超えますが、リミッターがピークを抑えます。</translation>
+        </message>
+        <message>
+            <source>The peaks go above %1 dBFS. Without the limiter they may clip.</source>
+            <translation>ピークが %1 dBFS を超えます。リミッターがないと音が割れることがあります。</translation>
         </message>
     </context>
     <context>

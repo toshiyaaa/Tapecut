@@ -484,8 +484,8 @@ std::unique_ptr<AudioReader> openAudio(const QString& path, QString* error)
 
 // ---------------------------------------------------------------- quantizer
 
-SampleQuantizer::SampleQuantizer(SampleFormat f, bool dither, uint32_t seed)
-    : m_format(f), m_dither(dither && (f == SampleFormat::Int16 || f == SampleFormat::Int24)), m_state(seed ? seed : 1u)
+SampleQuantizer::SampleQuantizer(SampleFormat f, bool dither, uint32_t seed, bool keepSilence)
+    : m_format(f), m_dither(dither && (f == SampleFormat::Int16 || f == SampleFormat::Int24)), m_keepSilence(keepSilence), m_state(seed ? seed : 1u)
 {
     switch (f) {
     case SampleFormat::Int16: m_scale = 32768.0; m_min = -32768; m_max = 32767; break;
@@ -503,7 +503,7 @@ int SampleQuantizer::bytesPerSample() const
 int32_t SampleQuantizer::quantize(float x)
 {
     double v = double(x) * m_scale;
-    if (m_dither) {
+    if (m_dither && !(m_keepSilence && x == 0.0f)) {
         // TPDF: the sum of two uniform values, +-1 LSB peak.
         auto next = [this]() {
             m_state ^= m_state << 13;
@@ -599,7 +599,7 @@ protected:
 
 class WavWriter : public FileWriterBase {
 public:
-    WavWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither) {}
+    WavWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither, 0x5EED1234u, f.keepSilence) {}
     bool open(const QString& path)
     {
         if (!openFile(path))
@@ -695,7 +695,7 @@ private:
 
 class AiffWriter : public FileWriterBase {
 public:
-    AiffWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither) {}
+    AiffWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither, 0x5EED1234u, f.keepSilence) {}
     bool open(const QString& path)
     {
         if (!openFile(path))

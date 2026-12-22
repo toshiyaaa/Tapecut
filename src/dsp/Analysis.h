@@ -65,4 +65,38 @@ private:
 std::vector<float> learnNoiseProfile(const RenderPlan& plan, const ChainParams& channelParams, int rate,
                                      int64_t a, int64_t b, std::atomic<bool>* cancel = nullptr);
 
+// Levels of a range before the effects, after the channel stage (1CH / 2CH): for normalizing
+// to an average level and for the DC offset.
+struct RangeLevels {
+    double lufs = -200;   // integrated loudness (ITU-R BS.1770, gated)
+    double rmsDb = -200;  // RMS of all samples, dBFS
+    double peakDb = -200; // sample peak, dBFS
+    double dc[2] = {0, 0}; // mean of L and R (linear), before the channel stage
+    int channels = 2;
+};
+RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int rate, int64_t a, int64_t b,
+                         std::atomic<int>* progress = nullptr, std::atomic<bool>* cancel = nullptr);
+
+// Peak and mean square of 10 ms blocks of the sound as it reaches the compressor
+// (channels, noise reduction, gate, EQ and de-esser applied).
+struct BlockLevels {
+    int blockFrames = 480;
+    int64_t start = 0;
+    std::vector<float> peak;     // linear
+    std::vector<float> ms;       // mean square
+    std::vector<int64_t> peakAt; // timeline frame of the peak
+};
+BlockLevels scanBlocks(const RenderPlan& plan, const ChainParams& params, int rate, int64_t a, int64_t b,
+                       std::atomic<int>* progress = nullptr, std::atomic<bool>* cancel = nullptr);
+
+// Momentary peaks: blocks whose peak stands out of the level around them by `standOutDb`.
+struct PeakFind {
+    std::vector<int64_t> at;   // timeline frames
+    std::vector<float> db;     // their level, dBFS
+    double thresholdDb = 0;    // a threshold just above the rest of the sound
+    double loudestDb = -200;
+    double typicalDb = -200;   // median RMS of the sound (10 ms blocks above -60 dBFS)
+};
+PeakFind findPeaks(const BlockLevels& blocks, double standOutDb);
+
 } // namespace tc

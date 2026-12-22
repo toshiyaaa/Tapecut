@@ -27,7 +27,10 @@ class EffectsPanel : public QWidget {
 public:
     explicit EffectsPanel(Project* project, QWidget* parent = nullptr);
     // ~30 times a second; `playing` false: the meters rest.
-    void setGainReduction(float gateDb, float compDb, float limDb, bool playing);
+    void setGainReduction(float gateDb, float compDb, float limDb, bool playing, float deEssDb = 0, bool ditherSilent = false);
+    // Results shown on the panels (set by the main window, which does the analysis)
+    void setDcState(const QString& text);
+    void setPeakState(const QString& text);
     void showTab(int index);
     int tabCount() const;
 
@@ -39,6 +42,8 @@ public:
 
 signals:
     void learnNoiseRequested(bool fromSelection); // the main window knows the selection
+    void dcMeasureRequested();
+    void peakCompRequested();
     void message(const QString& text);
 
 private:
@@ -46,6 +51,7 @@ private:
     QWidget* buildNoise();
     QWidget* buildGate();
     QWidget* buildEq();
+    QWidget* buildDeEsser();
     QWidget* buildComp();
     QWidget* buildOutput();
     void refresh(); // from the project (undo, load)
@@ -72,6 +78,8 @@ private:
     QToolButton* m_invR;
     QToolButton* m_invM;
     QLabel* m_channelNote;
+    QLabel* m_dcState = nullptr;
+    QLabel* m_peakState = nullptr;
     // Noise
     PowerSwitch* m_nrOn;
     QLabel* m_nrState;
@@ -81,6 +89,8 @@ private:
     LedLadder* m_gateAtten;
     NeedleMeter* m_compGr;
     LedLadder* m_limGr;
+    NeedleMeter* m_deGr = nullptr;
+    Lamp* m_drLamp = nullptr;
     EqGraph* m_eqGraph;
     CompGraph* m_compGraph;
 };

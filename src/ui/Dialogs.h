@@ -119,6 +119,27 @@ private:
     QDoubleSpinBox* m_gain;
 };
 
+// ---- Normalize to an average level (loudness or RMS)
+class NormalizeDialog : public QDialog {
+    Q_OBJECT
+public:
+    // Levels measured before the effects; `limiterOn`, `ceilingDb`: the limiter as it is set now.
+    NormalizeDialog(double lufs, double rmsDb, double peakDb, bool limiterOn, double ceilingDb, QWidget* parent);
+    bool useLufs() const;
+    double target() const;
+    double gainDb() const;
+    bool turnOnLimiter() const; // the peaks would go above the ceiling and the user wants the limiter on
+
+private:
+    void refreshResult();
+    double m_lufs, m_rms, m_peak, m_ceiling;
+    bool m_limiterOn;
+    QComboBox* m_method;
+    QDoubleSpinBox* m_target;
+    QLabel* m_result;
+    QCheckBox* m_limit;
+};
+
 void showAbout(QWidget* parent);
 
 } // namespace tc

@@ -6,6 +6,7 @@
 #include "app/AppSettings.h"
 #include "app/Theme.h"
 #include "core/AudioFile.h"
+#include "dsp/Analysis.h"
 #include "ui/Dialogs.h"
 #include "ui/EffectsPanel.h"
 #include "ui/MainWindow.h"
@@ -24,6 +25,7 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QLocale>
+#include <QSettings>
 #include <QTimer>
 #include <QTranslator>
 
@@ -62,8 +64,13 @@ static QString makeTone(const QString& path, int rate, int seconds)
             const double env = t < 1.0 ? 0.0 : 0.5 + 0.5 * std::sin(t * 2.1) * std::sin(t * 0.7);
             seed = seed * 1664525u + 1013904223u;
             const double noise = (double(seed >> 9) / double(1 << 23) - 0.5) * 0.01;
-            buf[size_t(i) * 2] = float(env * 0.6 * std::sin(2 * M_PI * 220 * t) * std::sin(2 * M_PI * 3 * t) + noise);
-            buf[size_t(i) * 2 + 1] = float(env * 0.5 * std::sin(2 * M_PI * 330 * t + 0.4) + noise);
+            // three short knocks in quiet places (for the momentary peak finder)
+            double knock = 0;
+            for (double at : {7.1, 15.7, 33.9})
+                if (t >= at && t < at + 0.006)
+                    knock += 0.85 * std::exp(-(t - at) * 600.0) * std::sin(2 * M_PI * 1800 * (t - at));
+            buf[size_t(i) * 2] = float(env * 0.6 * std::sin(2 * M_PI * 220 * t) * std::sin(2 * M_PI * 3 * t) + noise + knock);
+            buf[size_t(i) * 2 + 1] = float(env * 0.5 * std::sin(2 * M_PI * 330 * t + 0.4) + noise + knock * 0.9);
         }
         if (!w->write(buf.data(), rate))
             return w->error();
@@ -203,6 +210,46 @@ int main(int argc, char* argv[])
         w.project()->undoStack()->undo();
         CHECK(!w.project()->params().compOn);
     }
+    // New effects are saved with the project and in presets
+    {
+        ChainParams p = w.project()->params();
+        p.dcOn = p.deOn = p.drOn = true;
+        p.deFreqHz = 7000;
+        p.drThresholdDb = -90;
+        p.deListen = true;
+        const QJsonObject o = chainParamsToJson(p);
+        const ChainParams back = chainParamsFromJson(o);
+        CHECK(back.dcOn && back.deOn && back.drOn && back.deFreqHz == 7000 && back.drThresholdDb == -90);
+        CHECK(!back.deListen); // LISTEN is only for setting up
+    }
+    // Normalize (average): the selection becomes -20 LUFS, one undo step
+    {
+        v->setSelection(48000 * 2, 48000 * 8);
+        const auto keep = w.project()->clips();
+        CHECK(w.normalizeAverageTo(true, -20.0, false));
+        const RangeLevels lv = measureRange(*w.project()->plan(), w.project()->params(), 48000, 48000 * 2, 48000 * 8);
+        CHECK(std::abs(lv.lufs + 20.0) < 0.1);
+        w.project()->undoStack()->undo();
+        CHECK(w.project()->clips() == keep);
+        CHECK(w.normalizeAverageTo(false, -30.0, true)); // RMS, with the limiter
+        CHECK(w.project()->params().limOn);
+        w.project()->undoStack()->undo();
+        CHECK(w.project()->clips() == keep && !w.project()->params().limOn);
+    }
+    // Momentary peaks set the compressor: the three knocks of the test tone
+    {
+        v->setSelection(0, 0);
+        const ChainParams keep = w.project()->params();
+        const int found = w.autoCompFromPeaks();
+        CHECK(found == 3);
+        CHECK(w.project()->params().compOn && w.waveform()->peakHintCount() == found);
+        CHECK(w.project()->params().compAttackMs < 1.0);
+        w.project()->undoStack()->undo();
+        CHECK(w.project()->params().compOn == keep.compOn);
+        w.waveform()->setPeakHints({}); // not in the main picture
+        w.effects()->setPeakState(QString());
+        w.effects()->showTab(0);
+    }
     v->setSelection(48000 * 20, 48000 * 26);
     v->setCursorFrame(48000 * 20);
     shot(&w, QDir(dir).filePath(QStringLiteral("main-%1.png").arg(tag)));
@@ -240,6 +287,7 @@ int main(int argc, char* argv[])
     {
         ChainParams p = w.project()->params();
         p.gateOn = p.compOn = p.limOn = p.eqOn = true;
+        p.dcOn = p.deOn = p.drOn = true;
         p.eq[2].on = true;
         p.eq[2].gainDb = 4;
         w.project()->applyParams(QStringLiteral("test"), p);
@@ -247,15 +295,25 @@ int main(int argc, char* argv[])
         QElapsedTimer t;
         t.start();
         while (t.elapsed() < 900) {
-            w.effects()->setGainReduction(12, 6, 3, true);
+            w.effects()->setGainReduction(12, 6, 3, true, 5, true);
             QApplication::processEvents(QEventLoop::AllEvents, 30);
         }
-        for (int tab = 0; tab < 6; ++tab) {
+        CHECK(w.effects()->tabCount() == 7);
+        const auto keepSel = std::make_pair(v->selStart(), v->selEnd());
+        v->setSelection(0, 0);
+        const int compUndo = w.autoCompFromPeaks() > 0 ? 1 : 0; // the compressor page shows a result
+        CHECK(compUndo == 1);
+        v->setSelection(keepSel.first, keepSel.second);
+        for (int tab = 0; tab < w.effects()->tabCount(); ++tab) {
             w.effects()->showTab(tab);
             shot(w.effects(), QDir(dir).filePath(QStringLiteral("fx%1-%2.png").arg(tab).arg(tag)));
         }
         w.pauseMeterUpdates(false);
         w.effects()->setGainReduction(0, 0, 0, false);
+        for (int i = 0; i < compUndo; ++i)
+            w.project()->undoStack()->undo();
+        w.waveform()->setPeakHints({});
+        w.effects()->setPeakState(QString());
         w.project()->undoStack()->undo();
         CHECK(!w.project()->params().compOn);
     }
@@ -272,7 +330,7 @@ int main(int argc, char* argv[])
     }
     // Every help page exists in both languages
     for (const char* lang : {"en", "ja"})
-        for (const char* t : {"meters", "editing", "join", "markers", "media", "presets", "channels", "noise", "gate", "eq", "comp", "limiter", "export", "start"}) {
+        for (const char* t : {"meters", "editing", "join", "markers", "media", "presets", "channels", "noise", "gate", "eq", "deesser", "comp", "limiter", "export", "start"}) {
             QFile f(QStringLiteral(":/help/%1/%2.html").arg(QLatin1String(lang), QLatin1String(t)));
             CHECK(f.open(QIODevice::ReadOnly) && f.size() > 200);
         }
@@ -351,6 +409,14 @@ int main(int argc, char* argv[])
         hideUserName(&d);
         d.show();
         shot(&d, QDir(dir).filePath(QStringLiteral("dlg-settings-%1.png").arg(tag)));
+    }
+    {
+        QSettings().remove(QStringLiteral("normalize"));
+        NormalizeDialog d(-27.4, -29.8, -2.0, false, -1.0, &w); // a quiet recording with a knock
+        d.show();
+        QApplication::processEvents();
+        shot(&d, QDir(dir).filePath(QStringLiteral("dlg-normalize-%1.png").arg(tag)));
+        CHECK(std::abs(d.gainDb() - 11.4) < 1e-6 && d.turnOnLimiter());
     }
 
     // Export WAV + MP3 at once

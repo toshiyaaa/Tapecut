@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSettings>
 #include <QSpinBox>
 #include <QTableWidget>
 #include <QHeaderView>
@@ -505,6 +506,107 @@ GainDialog::GainDialog(QWidget* parent) : QDialog(parent)
 }
 
 double GainDialog::gainDb() const { return m_gain->value(); }
+
+// ---------------------------------------------------------------- Normalize (average)
+
+NormalizeDialog::NormalizeDialog(double lufs, double rmsDb, double peakDb, bool limiterOn, double ceilingDb, QWidget* parent)
+    : QDialog(parent), m_lufs(lufs), m_rms(rmsDb), m_peak(peakDb), m_ceiling(ceilingDb), m_limiterOn(limiterOn)
+{
+    setWindowTitle(tr("Normalize to an average level"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(8);
+    const auto v = [](double db) { return db > -199 ? QString::number(db, 'f', 1) : QStringLiteral("—"); };
+    lay->addWidget(Theme::makeLabel(tr("Now (before the effects): loudness %1 LUFS · RMS %2 dBFS · peak %3 dBFS")
+                                        .arg(v(lufs), v(rmsDb), v(peakDb)), "muted", this));
+    auto* form = new QFormLayout;
+    m_method = new QComboBox(this);
+    m_method->addItem(tr("Loudness (LUFS, how loud it sounds)"));
+    m_method->addItem(tr("RMS (the average of the waveform)"));
+    form->addRow(tr("Measure by"), m_method);
+    m_target = new QDoubleSpinBox(this);
+    m_target->setRange(-60, -3);
+    m_target->setDecimals(1);
+    m_target->setSingleStep(0.5);
+    form->addRow(tr("Target"), m_target);
+    lay->addLayout(form);
+    auto* hints = new QHBoxLayout;
+    hints->setSpacing(6);
+    hints->addWidget(Theme::makeLabel(tr("Common:"), "muted", this));
+    const struct { const char* text; double value; } common[] = {
+        {QT_TR_NOOP("Broadcast −24 (Japan)"), -24}, {QT_TR_NOOP("Broadcast −23 (EBU)"), -23},
+        {QT_TR_NOOP("Podcast −16"), -16}, {QT_TR_NOOP("Streaming −14"), -14}};
+    for (const auto& c : common) {
+        auto* b = new QPushButton(tr(c.text), this);
+        b->setAutoDefault(false);
+        const double value = c.value;
+        connect(b, &QPushButton::clicked, this, [this, value]() {
+            m_method->setCurrentIndex(0);
+            m_target->setValue(value);
+        });
+        hints->addWidget(b);
+    }
+    hints->addStretch();
+    lay->addLayout(hints);
+    m_result = new QLabel(this);
+    m_result->setWordWrap(true);
+    lay->addWidget(m_result);
+    m_limit = new QCheckBox(tr("Turn on the limiter so the peaks stay under the ceiling"), this);
+    lay->addWidget(m_limit);
+    lay->addWidget(buttons(this, tr("Normalize")));
+
+    QSettings s;
+    m_method->setCurrentIndex(s.value(QStringLiteral("normalize/method"), 0).toInt() == 1 ? 1 : 0);
+    m_target->setValue(s.value(QStringLiteral("normalize/target"), -16.0).toDouble());
+    if (lufs <= -199)
+        m_method->setCurrentIndex(1); // too short or too quiet for loudness
+    connect(m_method, &QComboBox::currentIndexChanged, this, [this]() { refreshResult(); });
+    connect(m_target, &QDoubleSpinBox::valueChanged, this, [this]() { refreshResult(); });
+    connect(this, &QDialog::accepted, this, [this]() {
+        QSettings st;
+        st.setValue(QStringLiteral("normalize/method"), m_method->currentIndex());
+        st.setValue(QStringLiteral("normalize/target"), m_target->value());
+    });
+    refreshResult();
+}
+
+bool NormalizeDialog::useLufs() const { return m_method->currentIndex() == 0; }
+double NormalizeDialog::target() const { return m_target->value(); }
+
+double NormalizeDialog::gainDb() const
+{
+    const double now = useLufs() ? m_lufs : m_rms;
+    return now > -199 ? m_target->value() - now : 0.0;
+}
+
+bool NormalizeDialog::turnOnLimiter() const { return !m_limit->isHidden() && m_limit->isChecked(); }
+
+void NormalizeDialog::refreshResult()
+{
+    m_target->setSuffix(useLufs() ? QStringLiteral(" LUFS") : QStringLiteral(" dBFS"));
+    const double now = useLufs() ? m_lufs : m_rms;
+    if (now <= -199) {
+        m_result->setText(tr("This range is too short or too quiet to measure."));
+        m_limit->hide();
+        if (auto* ok = findChild<QDialogButtonBox*>())
+            ok->button(QDialogButtonBox::Ok)->setEnabled(false);
+        return;
+    }
+    if (auto* ok = findChild<QDialogButtonBox*>())
+        ok->button(QDialogButtonBox::Ok)->setEnabled(true);
+    const double g = gainDb();
+    const double peak = m_peak + g;
+    QString text = tr("Change: %1 dB · the peak becomes %2 dBFS").arg(QString::number(g, 'f', 1).prepend(g >= 0 ? QStringLiteral("+") : QString()),
+                                                                       QString::number(peak, 'f', 1));
+    const bool over = peak > m_ceiling;
+    if (over && m_limiterOn)
+        text += QStringLiteral("<br>") + tr("Above the limiter's ceiling (%1 dBFS): the limiter will hold the peaks.").arg(m_ceiling, 0, 'f', 1);
+    else if (over)
+        text += QStringLiteral("<br><b>") + tr("The peaks go above %1 dBFS. Without the limiter they may clip.").arg(m_ceiling, 0, 'f', 1) + QStringLiteral("</b>");
+    m_result->setText(text);
+    m_limit->setVisible(over && !m_limiterOn);
+    if (over && !m_limiterOn)
+        m_limit->setChecked(true);
+}
 
 // ---------------------------------------------------------------- About
 

@@ -543,6 +543,7 @@ void WaveformView::paintEvent(QPaintEvent*)
     }
 
     drawClips(p, lanes);
+    drawPeakHints(p, lanes);
     drawMarkers(p, lanes);
 
     // Selection edges
@@ -582,6 +583,39 @@ int WaveformView::markerAt(int x) const
         }
     }
     return best;
+}
+
+void WaveformView::setPeakHints(std::vector<int64_t> at)
+{
+    m_peakHints = std::move(at);
+    m_peakHintClips = m_project->clips();
+    update();
+}
+
+void WaveformView::drawPeakHints(QPainter& p, const QRect& lanes)
+{
+    if (m_peakHints.empty())
+        return;
+    if (!(m_project->clips() == m_peakHintClips)) { // edited: the places no longer hold
+        m_peakHints.clear();
+        return;
+    }
+    const QColor c(0xFF, 0x4A, 0x3A);
+    QColor line = c;
+    line.setAlpha(110);
+    int lastX = -100;
+    for (int64_t t : m_peakHints) {
+        const int x = xOf(double(t));
+        if (x < -6 || x > width() + 6 || x == lastX)
+            continue;
+        lastX = x;
+        p.setPen(QPen(line, 1));
+        p.drawLine(x, lanes.top(), x, lanes.bottom());
+        p.setPen(Qt::NoPen);
+        p.setBrush(c);
+        p.drawPolygon(QPolygon({QPoint(x - 4, kRulerH - 7), QPoint(x + 4, kRulerH - 7), QPoint(x, kRulerH - 1)}));
+    }
+    p.setBrush(Qt::NoBrush);
 }
 
 void WaveformView::drawMarkers(QPainter& p, const QRect& lanes)

@@ -5,6 +5,8 @@
 #include "../core/Exporter.h"
 #include "../core/Project.h"
 
+#include <atomic>
+#include <functional>
 #include <QMainWindow>
 #include <QTimer>
 
@@ -34,6 +36,10 @@ public:
     // Used by the UI test as well.
     bool openProject(const QString& path);
     bool importFiles(const QStringList& paths, bool ask = true);
+    // Normalize the selection (or everything) to an average level; `limiter`: also turn the limiter on.
+    bool normalizeAverageTo(bool lufs, double target, bool limiter);
+    // Finds momentary peaks and sets the compressor to catch them; returns the number found.
+    int autoCompFromPeaks();
     bool exportTo(const std::vector<ExportTarget>& targets, bool selectionOnly, QString* report = nullptr);
     void newProjectWith(int rate, SampleFormat f, int channels);
     Project* project() { return m_project; }
@@ -89,6 +95,12 @@ private:
     void crossfadeAtCursor();
     void clipGain();
     void normalize();
+    // Runs `work` on another thread with a progress dialog (shown after 0.4 s). False: cancelled.
+    bool runBusy(const QString& title, const std::function<void(std::atomic<int>& progress, std::atomic<bool>& cancel)>& work);
+    // Normalize to an average level: the dialog, then normalizeAverageTo (tests call that directly).
+    void normalizeAverage();
+    // DC offset of the selection (or the whole program), shown on the Channels tab.
+    void measureDc();
     void learnNoise(bool fromSelection);
     void setChannels(int channels, MonoMode mode);
     void toggleInvert(int which);
@@ -139,7 +151,8 @@ private:
 
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aImport, *aExport, *aQuit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDelete, *aSilence, *aTrim, *aSplit, *aSelAll, *aSelNone;
-    QAction *aFadeIn, *aFadeOut, *aNoFades, *aXfade, *aGain, *aNormalize;
+    QAction *aFadeIn, *aFadeOut, *aNoFades, *aXfade, *aGain, *aNormalize, *aNormalizeAvg;
+    QAction *aPeakComp, *aMeasureDc;
     QAction *aZoomIn, *aZoomOut, *aZoomFit, *aZoomSel;
     QAction *aPlay, *aLoop, *aHome, *aEnd;
     QAction *aStereo, *aMonoMix, *aMonoL, *aMonoR, *aInvL, *aInvR, *aInvM;

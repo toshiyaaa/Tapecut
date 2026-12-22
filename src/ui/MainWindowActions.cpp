@@ -28,7 +28,10 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QEventLoop>
+#include <QProgressDialog>
 #include <QPushButton>
+#include <QTimer>
 #include <QSettings>
 #include <QSplitter>
 #include <QUrl>
@@ -36,7 +39,9 @@
 #include <QTextBrowser>
 #include <QVBoxLayout>
 
+#include <atomic>
 #include <cmath>
+#include <thread>
 
 namespace tc {
 
@@ -434,7 +439,7 @@ void MainWindow::showShortcuts()
         {tr("Playback"), {aPlay, aPlayFrom, aPlayToEnd, aPlayAround, aLoop, aBypass}},
         {tr("Moving"), {aHome, aEnd, aLeft, aRight, aLeftFine, aRightFine, aPrevCut, aNextCut, aSelStart, aSelEnd, aPageLeft, aPageRight}},
         {tr("Selecting"), {aInPoint, aOutPoint, aExtLeft, aExtRight, aExtPrevCut, aExtNextCut, aSelToStart, aSelToEnd, aSelAll, aSelNone}},
-        {tr("Editing"), {aCut, aCopy, aPaste, aDelete, aDuplicate, aSilence, aTrim, aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aUndo, aRedo}},
+        {tr("Editing"), {aCut, aCopy, aPaste, aDelete, aDuplicate, aSilence, aTrim, aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aUndo, aRedo}},
         {tr("Markers"), {aAddMarker, aPrevMarker, aNextMarker, aShowMarkers}},
         {tr("View and meters"), {aZoomIn, aZoomOut, aZoomSel, aZoomFit, aTaller, aShorter, aVFit, aVReset, aMeterReset, aSidePanel, aShowMedia}},
         {tr("Channels and effects"), aTabs + QList<QAction*>{aToggleMono}},
@@ -715,6 +720,161 @@ void MainWindow::normalize()
                            .arg(delta, 0, 'f', 2));
 }
 
+bool MainWindow::runBusy(const QString& title, const std::function<void(std::atomic<int>&, std::atomic<bool>&)>& work)
+{
+    std::atomic<int> progress{0};
+    std::atomic<bool> cancel{false}, done{false};
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    std::thread th([&]() {
+        work(progress, cancel);
+        done = true;
+    });
+    QProgressDialog dlg(title, tr("Cancel"), 0, 1000, this);
+    dlg.setWindowTitle(QStringLiteral("Tapecut"));
+    dlg.setWindowModality(Qt::WindowModal);
+    dlg.setMinimumDuration(400);
+    dlg.setAutoClose(false);
+    dlg.setAutoReset(false);
+    QEventLoop loop;
+    QTimer timer;
+    connect(&timer, &QTimer::timeout, &loop, [&]() {
+        dlg.setValue(std::clamp(progress.load(), 0, 999));
+        if (dlg.wasCanceled())
+            cancel = true;
+        if (done)
+            loop.quit();
+    });
+    timer.start(30);
+    loop.exec();
+    th.join();
+    QApplication::restoreOverrideCursor();
+    return !cancel;
+}
+
+void MainWindow::normalizeAverage()
+{
+    const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
+    const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
+    if (b <= a)
+        return;
+    RangeLevels lv;
+    const RenderPlanPtr plan = m_project->plan();
+    const ChainParams params = m_project->params();
+    if (!runBusy(tr("Measuring the level…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
+            lv = measureRange(*plan, params, m_project->rate(), a, b, &pr, &c);
+        }))
+        return;
+    NormalizeDialog d(lv.lufs, lv.rmsDb, lv.peakDb, params.limOn, params.limCeilingDb, this);
+    if (d.exec() != QDialog::Accepted)
+        return;
+    normalizeAverageTo(d.useLufs(), d.target(), d.turnOnLimiter());
+}
+
+bool MainWindow::normalizeAverageTo(bool lufs, double target, bool limiter)
+{
+    const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
+    const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
+    if (b <= a)
+        return false;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const RangeLevels lv = measureRange(*m_project->plan(), m_project->params(), m_project->rate(), a, b);
+    QApplication::restoreOverrideCursor();
+    const double now = lufs ? lv.lufs : lv.rmsDb;
+    if (now <= -199) {
+        m_message->setText(tr("The range is too short or too quiet to measure."));
+        return false;
+    }
+    const double delta = target - now;
+    // One undo step: the gain, and the limiter if it was asked for
+    m_project->undoStack()->beginMacro(tr("Normalize (average)"));
+    editClips(tr("Normalize (average)"), [&](ClipList& c) { gainRange(c, a, b, delta); });
+    if (limiter && !m_project->params().limOn) {
+        ChainParams p = m_project->params();
+        p.limOn = true;
+        m_project->applyParams(tr("Limiter on/off"), p);
+    }
+    m_project->undoStack()->endMacro();
+    m_message->setText(tr("Normalized: %1%2 dB (the average is now %3 %4, before the effects)")
+                           .arg(delta >= 0 ? QStringLiteral("+") : QString())
+                           .arg(delta, 0, 'f', 2)
+                           .arg(target, 0, 'f', 1)
+                           .arg(lufs ? QStringLiteral("LUFS") : QStringLiteral("dBFS")));
+    return true;
+}
+
+void MainWindow::measureDc()
+{
+    const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
+    const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
+    if (b <= a)
+        return;
+    RangeLevels lv;
+    const RenderPlanPtr plan = m_project->plan();
+    const ChainParams params = m_project->params();
+    if (!runBusy(tr("Measuring the DC offset…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
+            lv = measureRange(*plan, params, m_project->rate(), a, b, &pr, &c);
+        }))
+        return;
+    const auto pct = [](double v) { return QString::number(v * 100.0, 'f', 3) + QStringLiteral(" %"); };
+    const double worst = std::max(std::abs(lv.dc[0]), std::abs(lv.dc[1]));
+    QString text = tr("Offset: L %1 · R %2").arg(pct(lv.dc[0]), pct(lv.dc[1]));
+    if (worst < 0.0005)
+        text += QStringLiteral("\n") + tr("Almost none: no need for the notch.");
+    else
+        text += QStringLiteral("\n") + tr("There is an offset: turn on the DC notch.");
+    m_effects->setDcState(text);
+    m_effects->showTab(0);
+    m_message->setText(text.section(QLatin1Char('\n'), 0, 0));
+}
+
+int MainWindow::autoCompFromPeaks()
+{
+    const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
+    const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
+    if (b <= a)
+        return 0;
+    BlockLevels bl;
+    const RenderPlanPtr plan = m_project->plan();
+    const ChainParams params = m_project->params();
+    if (!runBusy(tr("Looking for momentary peaks…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
+            bl = scanBlocks(*plan, params, m_project->rate(), a, b, &pr, &c);
+        }))
+        return 0;
+    const PeakFind f = findPeaks(bl, 10.0);
+    m_effects->showTab(5);
+    if (f.at.empty()) {
+        m_wave->setPeakHints({});
+        const QString t = tr("No momentary peaks were found: the compressor was not changed.");
+        m_effects->setPeakState(t);
+        m_message->setText(t);
+        return 0;
+    }
+    // Catch only the peaks: the threshold just above the rest of the sound, fast attack,
+    // a ratio that brings the loudest peak to about 3 dB above the threshold.
+    ChainParams p = m_project->params();
+    const double over = std::max(0.0, f.loudestDb - f.thresholdDb);
+    p.compOn = true;
+    p.compThresholdDb = std::round(f.thresholdDb * 2.0) / 2.0;
+    p.compRatio = std::clamp(over > 3.0 ? over / 3.0 : 4.0, 2.0, 20.0);
+    p.compRatio = std::round(p.compRatio * 2.0) / 2.0;
+    p.compKneeDb = 2.0;
+    p.compAttackMs = 0.5;
+    p.compReleaseMs = 80.0;
+    p.compAutoMakeup = false;
+    p.compMakeupDb = 0.0;
+    m_project->applyParams(tr("Compressor: set from the peaks"), p);
+    m_wave->setPeakHints(f.at);
+    const QString t = tr("%1 momentary peaks found (red marks on the waveform; the loudest %2 dBFS). "
+                         "Threshold %3 dB, ratio %4 : 1, attack 0.5 ms — play to check.")
+                          .arg(f.at.size())
+                          .arg(f.loudestDb, 0, 'f', 1)
+                          .arg(p.compThresholdDb, 0, 'f', 1)
+                          .arg(p.compRatio, 0, 'g', 3);
+    m_effects->setPeakState(t);
+    m_message->setText(t);
+    return int(f.at.size());
+}
+
 void MainWindow::learnNoise(bool fromSelection)
 {
     if (m_project->length() == 0)
@@ -798,7 +958,7 @@ ChainParamsPtr MainWindow::playerParams() const
         return m_project->paramsPtr();
     // Only the channel stage stays (1CH / 2CH, polarity): what was recorded, as it will be laid out.
     auto p = std::make_shared<ChainParams>(m_project->params());
-    p->nrOn = p->gateOn = p->eqOn = p->compOn = p->limOn = false;
+    p->dcOn = p->nrOn = p->gateOn = p->eqOn = p->deOn = p->compOn = p->limOn = p->drOn = false;
     p->masterGainDb = 0;
     return p;
 }
@@ -953,7 +1113,7 @@ void MainWindow::contextMenu(const QPoint& pos, int64_t t)
     for (QAction* a : {aCut, aCopy, aPaste, aDelete, aSilence, aTrim})
         menu.addAction(a);
     menu.addSeparator();
-    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aNoFades, aGain, aNormalize})
+    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aNoFades, aGain, aNormalize, aNormalizeAvg})
         menu.addAction(a);
     const ClipList& clips = m_project->clips();
     const int i = clipAt(clips, t);

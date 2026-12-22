@@ -208,6 +208,8 @@ MainWindow::MainWindow()
     connect(m_wave, &WaveformView::contextMenuAt, this, &MainWindow::contextMenu);
     connect(m_wave, &WaveformView::message, this, [this](const QString& t) { m_message->setText(t); });
     connect(m_effects, &EffectsPanel::learnNoiseRequested, this, &MainWindow::learnNoise);
+    connect(m_effects, &EffectsPanel::dcMeasureRequested, this, &MainWindow::measureDc);
+    connect(m_effects, &EffectsPanel::peakCompRequested, this, [this]() { autoCompFromPeaks(); });
     connect(m_effects, &EffectsPanel::message, this, [this](const QString& t) { m_message->setText(t); });
     connect(m_player, &Player::finished, this, &MainWindow::onPlayerFinished);
     connect(m_meters, &MeterPanel::resetLoudness, this, [this]() {
@@ -322,7 +324,8 @@ void MainWindow::buildActions()
     aNoFades = act(tr("Remove fades in the selection"), QString(), QKeySequence(), &MainWindow::removeFades);
     aXfade = act(tr("Crossfade at the cut nearest the cursor"), QString(), QKeySequence(Qt::Key_X), &MainWindow::crossfadeAtCursor);
     aGain = act(tr("Clip gain…"), QString(), QKeySequence(QStringLiteral("Ctrl+G")), &MainWindow::clipGain);
-    aNormalize = act(tr("Normalize to −1 dBFS"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+N")), &MainWindow::normalize);
+    aNormalize = act(tr("Normalize (peak) to −1 dBFS"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+N")), &MainWindow::normalize);
+    aNormalizeAvg = act(tr("Normalize (average)…"), QString(), QKeySequence(QStringLiteral("Ctrl+Alt+N")), &MainWindow::normalizeAverage);
 
     aZoomIn = act(tr("Zoom in"), QStringLiteral("zoomIn"), QKeySequence(QStringLiteral("Ctrl+=")), [this]() {
         m_wave->zoomBy(2.0, double(m_player->isPlaying() ? m_player->position() : m_wave->cursor()));
@@ -358,6 +361,8 @@ void MainWindow::buildActions()
 
     aLearnSel = act(tr("Learn noise from the selection"), QStringLiteral("learn"), QKeySequence(), [this]() { learnNoise(true); });
     aLearnAuto = act(tr("Find the noise automatically"), QString(), QKeySequence(), [this]() { learnNoise(false); });
+    aMeasureDc = act(tr("Measure the DC offset"), QString(), QKeySequence(), &MainWindow::measureDc);
+    aPeakComp = act(tr("Find momentary peaks and set up the compressor"), QStringLiteral("peak"), QKeySequence(), [this]() { autoCompFromPeaks(); });
     aSettings = act(tr("Settings…"), QStringLiteral("settings"), QKeySequence(QStringLiteral("Ctrl+,")), &MainWindow::showSettings);
     aAbout = act(tr("About Tapecut"), QString(), QKeySequence(), [this]() { showAbout(this); });
     aShortcuts = act(tr("Keyboard shortcuts"), QString(), QKeySequence(Qt::Key_F1), &MainWindow::showShortcuts);
@@ -411,7 +416,7 @@ void MainWindow::buildActions()
         setChannels(m_project->channels() == 1 ? 2 : 1, m_project->params().monoMode);
     });
     aMeterReset = act(tr("Reset the peak values and loudness"), QString(), QKeySequence(Qt::Key_R), [this]() { m_meters->resetHolds(); });
-    const QStringList tabNames = {tr("Channels"), tr("Noise reduction"), tr("Gate"), tr("EQ"), tr("Compressor"), tr("Limiter / output")};
+    const QStringList tabNames = {tr("Channels"), tr("Noise reduction"), tr("Gate"), tr("EQ"), tr("De-esser"), tr("Compressor"), tr("Limiter / output")};
     for (int i = 0; i < tabNames.size(); ++i)
         aTabs << act(tabNames[i], QString(), QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)), [this, i]() { m_effects->showTab(i); });
 
@@ -465,6 +470,7 @@ void MainWindow::buildMenus()
     edit->addSeparator();
     edit->addAction(aGain);
     edit->addAction(aNormalize);
+    edit->addAction(aNormalizeAvg);
     edit->addAction(aDuplicate);
     edit->addSeparator();
     edit->addAction(aSelAll);
@@ -559,8 +565,10 @@ void MainWindow::buildMenus()
     fx->addSeparator();
     fx->addAction(aBypass);
     fx->addSeparator();
+    fx->addAction(aMeasureDc);
     fx->addAction(aLearnSel);
     fx->addAction(aLearnAuto);
+    fx->addAction(aPeakComp);
     fx->addSeparator();
     QMenu* presets = fx->addMenu(tr("Use a preset"));
     connect(presets, &QMenu::aboutToShow, this, [this, presets]() {
@@ -590,7 +598,7 @@ void MainWindow::buildMenus()
                                                                        : QStringLiteral("https://apps.fhs.co.jp/tapecut/en/")));
     });
     QMenu* how = help->addMenu(tr("How to use"));
-    for (const char* t : {"editing", "join", "markers", "media", "meters", "channels", "noise", "gate", "eq", "comp", "limiter", "export"}) {
+    for (const char* t : {"editing", "join", "markers", "media", "meters", "channels", "noise", "gate", "eq", "deesser", "comp", "limiter", "export"}) {
         const QString topic = QString::fromLatin1(t);
         connect(how->addAction(helpTitle(topic)), &QAction::triggered, this, [this, topic]() { showHelp(this, topic); });
     }
@@ -765,7 +773,7 @@ void MainWindow::updateActions()
     for (QAction* a : {aCut, aCopy, aDelete, aSilence, aTrim, aZoomSel, aLearnSel, aNoFades, aDuplicate})
         a->setEnabled(sel);
     aPaste->setEnabled(!m_clipboard.empty());
-    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aExport, aPlay, aZoomFit, aSelAll, aLearnAuto})
+    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aExport, aPlay, aZoomFit, aSelAll, aLearnAuto, aMeasureDc, aPeakComp})
         a->setEnabled(any);
     aSave->setEnabled(m_formatConfirmed);
     aSaveAs->setEnabled(m_formatConfirmed);
@@ -799,7 +807,8 @@ void MainWindow::tick()
         showPlayhead(pos);
         if (m_player->analyzer())
             m_meters->feed(m_player->analyzer()->take());
-        m_effects->setGainReduction(m_player->gateReductionDb(), m_player->compReductionDb(), m_player->limReductionDb(), !m_bypass);
+        m_effects->setGainReduction(m_player->gateReductionDb(), m_player->compReductionDb(), m_player->limReductionDb(), !m_bypass,
+                                    m_player->deEssReductionDb(), m_player->ditherSilenced());
         updateTimes();
         m_side->markers()->setPosition(pos);
     } else {

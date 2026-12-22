@@ -49,6 +49,8 @@ public:
     LevelAnalyzer* analyzer() const { return m_analyzer.get(); }
     float gateReductionDb() const { return m_chain ? m_chain->gateReductionDb() : 0.f; }
     float compReductionDb() const { return m_chain ? m_chain->compReductionDb() : 0.f; }
+    float deEssReductionDb() const { return m_chain ? m_chain->deEssReductionDb() : 0.f; }
+    bool ditherSilenced() const { return m_chain && m_chain->ditherSilenced(); }
     float limReductionDb() const { return m_chain ? m_chain->limReductionDb() : 0.f; }
 
 signals:

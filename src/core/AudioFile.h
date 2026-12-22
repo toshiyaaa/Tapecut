@@ -37,6 +37,7 @@ struct WriteFormat {
     int channels = 2;
     SampleFormat sampleFormat = SampleFormat::Int24; // WAV / AIFF
     bool dither = true;                              // TPDF dither when going to 16 or 24 bit
+    bool keepSilence = false;                        // exact zeros stay zero (no dither on digital silence)
     // MP3
     bool mp3Vbr = false;
     int mp3Kbps = 320;       // CBR
@@ -64,7 +65,7 @@ int mp3RateFor(int projectRate);
 // Float to integer with optional TPDF dither. Shared by the writers and the tests.
 class SampleQuantizer {
 public:
-    SampleQuantizer(SampleFormat f, bool dither, uint32_t seed = 0x5EED1234u);
+    SampleQuantizer(SampleFormat f, bool dither, uint32_t seed = 0x5EED1234u, bool keepSilence = false);
     // Converts n samples to little-endian bytes (2, 3 or 4 per sample) in `out`.
     void toLittleEndian(const float* in, int64_t n, uint8_t* out);
     void toBigEndian(const float* in, int64_t n, uint8_t* out);
@@ -74,6 +75,7 @@ private:
     int32_t quantize(float x);
     SampleFormat m_format;
     bool m_dither;
+    bool m_keepSilence = false;
     uint32_t m_state;
     double m_scale = 1.0;
     int32_t m_min = 0, m_max = 0;

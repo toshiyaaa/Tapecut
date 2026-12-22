@@ -45,6 +45,9 @@ public:
     // Index of the marker whose flag is at x (in the ruler), or -1.
     int markerAt(int x) const;
     static QColor markerColor();
+    // Momentary peaks found for the compressor: red ticks until the clips change.
+    void setPeakHints(std::vector<int64_t> at);
+    int peakHintCount() const { return int(m_peakHints.size()); }
     int xOf(double frame) const;
 
 signals:
@@ -97,6 +100,9 @@ private:
     int m_dragMarker = -1;
     MarkerList m_dragMarkers;
     void drawMarkers(QPainter& p, const QRect& lanes);
+    void drawPeakHints(QPainter& p, const QRect& lanes);
+    std::vector<int64_t> m_peakHints;
+    ClipList m_peakHintClips;
     QPoint m_pressPos;
     QPoint m_mousePos;
     QTimer m_scrollTimer;

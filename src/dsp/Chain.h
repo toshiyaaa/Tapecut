@@ -31,11 +31,16 @@ public:
     float gateReductionDb() const { return m_gateGr.load(std::memory_order_relaxed); }
     float compReductionDb() const { return m_compGr.load(std::memory_order_relaxed); }
     float limReductionDb() const { return m_limGr.load(std::memory_order_relaxed); }
+    float deEssReductionDb() const { return m_deGr.load(std::memory_order_relaxed); }
+    // Dither removal made the last block (partly) digital silence.
+    bool ditherSilenced() const { return m_drSilent.load(std::memory_order_relaxed); }
 
 private:
     struct Impl;
     std::unique_ptr<Impl> d;
     std::atomic<float> m_gateGr{0}, m_compGr{0}, m_limGr{0};
+    std::atomic<bool> m_drSilent{false};
+    std::atomic<float> m_deGr{0};
 };
 
 // Magnitude response of the EQ in dB at `freq` (for the EQ graph).

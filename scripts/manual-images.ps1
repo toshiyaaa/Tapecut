@@ -50,14 +50,14 @@ foreach ($lang in 'ja', 'en') {
     $img.Dispose()
 
     # Effect pages: only the panel and its note (the rest is empty)
-    $names = @('channels', 'noise', 'gate', 'eq', 'comp', 'limiter')
-    for ($i = 0; $i -lt 6; $i++) {
+    $names = @('channels', 'noise', 'gate', 'eq', 'deesser', 'comp', 'limiter')
+    for ($i = 0; $i -lt $names.Count; $i++) {
         $img = [System.Drawing.Image]::FromFile((Join-Path $Shots "fx$i-$lang-dark.png"))
-        $keep = if ($i -eq 3) { 1.0 } else { 0.60 }
+        $keep = switch ($names[$i]) { 'eq' { 1.0 } 'deesser' { 0.68 } 'comp' { 0.68 } default { 0.60 } }
         Save-Image $img (New-Object System.Drawing.Rectangle 0, 0, $img.Width, ([int]($img.Height * $keep))) (Join-Path $out "fx_$($names[$i])_$lang.png")
         $img.Dispose()
     }
-    foreach ($pair in @(@("dlg-new", "new"), @("dlg-import", "import"), @("dlg-export", "export"), @("dlg-settings", "settings"), @("help", "help"), @("meter2ch", "meters"))) {
+    foreach ($pair in @(@("dlg-new", "new"), @("dlg-import", "import"), @("dlg-export", "export"), @("dlg-settings", "settings"), @("help", "help"), @("meter2ch", "meters"), @("dlg-normalize", "normalize"))) {
         $img = [System.Drawing.Image]::FromFile((Join-Path $Shots "$($pair[0])-$lang-dark.png"))
         Save-Image $img (New-Object System.Drawing.Rectangle 0, 0, $img.Width, $img.Height) (Join-Path $out "$($pair[1])_$lang.png")
         $img.Dispose()

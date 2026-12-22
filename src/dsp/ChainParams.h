@@ -33,6 +33,10 @@ struct ChainParams {
     bool invertL = false, invertR = false; // before the mono mix (2CH)
     bool invertMono = false;               // 1CH
 
+    // DC notch: removes a constant offset (0 Hz) before everything else
+    bool dcOn = false;
+    double dcHz = 5.0;              // corner of the notch
+
     // Noise reduction
     bool nrOn = false;
     double nrReductionDb = 12.0;    // how far noise is lowered
@@ -52,6 +56,13 @@ struct ChainParams {
     bool eqOn = false;
     std::array<EqBand, kEqBands> eq = defaultEq();
 
+    // De-esser: lowers only the high band ("s", "sh") when it gets loud
+    bool deOn = false;
+    double deFreqHz = 6000.0;       // the band starts here (high-pass)
+    double deThresholdDb = -30.0;
+    double deRangeDb = 8.0;         // the most it lowers
+    bool deListen = false;          // hear only the band it works on (to find the frequency)
+
     // Compressor
     bool compOn = false;
     double compThresholdDb = -18.0;
@@ -69,6 +80,10 @@ struct ChainParams {
     bool limOn = false;
     double limCeilingDb = -1.0;
     double limReleaseMs = 60.0;
+
+    // Dither removal: below the threshold the output becomes true digital silence (after the limiter)
+    bool drOn = false;
+    double drThresholdDb = -84.0;
 
     static std::array<EqBand, kEqBands> defaultEq()
     {

@@ -179,6 +179,12 @@ void draw(QPainter& p, const QString& n, const QColor& c)
         const double h[] = {3, 7, 11, 6, 9, 4, 8, 5};
         for (int i = 0; i < 8; ++i)
             p.drawLine(QPointF(4.5 + i * 2.15, 12 - h[i] / 2.0 * 1.4), QPointF(4.5 + i * 2.15, 12 + h[i] / 2.0 * 1.4));
+    } else if (n == u"peak") {
+        p.setPen(QPen(c, 1.6, Qt::SolidLine, Qt::RoundCap));
+        const double h[] = {3, 4, 3, 15, 4, 3, 5, 3};
+        for (int i = 0; i < 8; ++i)
+            p.drawLine(QPointF(4.5 + i * 2.15, 13 - h[i] / 2.0), QPointF(4.5 + i * 2.15, 13 + h[i] / 2.0));
+        fillPoly({{8.5, 2}, {13.5, 2}, {11, 4.6}});
     } else if (n == u"sidePanel") {
         p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2, 2);
         p.drawLine(QPointF(14, 4.5), QPointF(14, 19.5));

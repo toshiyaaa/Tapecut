@@ -1,16 +1,17 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Tapecut User Manual</title><link rel="stylesheet" href="manual.css"></head><body>
-<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>User manual</p><p>Version 1.1</p></div></div>
+<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>User manual</p><p>Version 1.2</p></div></div>
 
 <h2>Contents</h2>
-<ol class="toc"><li><a href="#s1">What Tapecut does</a></li><li><a href="#s2">Requirements and installation</a></li><li><a href="#s3">The main window</a></li><li><a href="#s4">Projects and importing</a></li><li><a href="#s5">Media explorer</a></li><li><a href="#s6">Playing and moving</a></li><li><a href="#s7">Selecting</a></li><li><a href="#s8">Editing</a></li><li><a href="#s9">Joins and fades</a></li><li><a href="#s10">Zooming the waveform</a></li><li><a href="#s11">Markers</a></li><li><a href="#s12">Channels and polarity</a></li><li><a href="#s13">Working the effects</a></li><li><a href="#s14">Noise reduction</a></li><li><a href="#s15">Gate</a></li><li><a href="#s16">EQ</a></li><li><a href="#s17">Compressor</a></li><li><a href="#s18">Output and limiter</a></li><li><a href="#s19">Meters</a></li><li><a href="#s20">Export</a></li><li><a href="#s21">Saving and project files</a></li><li><a href="#s22">Settings</a></li><li><a href="#s23">Keyboard shortcuts</a></li><li><a href="#s24">Troubleshooting</a></li><li><a href="#s25">License and contact</a></li></ol>
+<ol class="toc"><li><a href="#s1">What Tapecut does</a></li><li><a href="#s2">Requirements and installation</a></li><li><a href="#s3">The main window</a></li><li><a href="#s4">Projects and importing</a></li><li><a href="#s5">Media explorer</a></li><li><a href="#s6">Playing and moving</a></li><li><a href="#s7">Selecting</a></li><li><a href="#s8">Editing</a></li><li><a href="#s9">Joins and fades</a></li><li><a href="#s10">Zooming the waveform</a></li><li><a href="#s11">Markers</a></li><li><a href="#s12">Channels and polarity</a></li><li><a href="#s13">Working the effects</a></li><li><a href="#s14">Noise reduction</a></li><li><a href="#s15">Gate</a></li><li><a href="#s16">EQ</a></li><li><a href="#s17">De-esser</a></li><li><a href="#s18">Compressor</a></li><li><a href="#s19">Output and limiter</a></li><li><a href="#s20">Meters</a></li><li><a href="#s21">Export</a></li><li><a href="#s22">Saving and project files</a></li><li><a href="#s23">Settings</a></li><li><a href="#s24">Keyboard shortcuts</a></li><li><a href="#s25">Troubleshooting</a></li><li><a href="#s26">License and contact</a></li></ol>
 
 <h2 id="s1">1. What Tapecut does</h2>
 <p>Tapecut edits stereo (2CH) and mono (1CH) audio. Cut, join, fade and shape interviews, narration, recordings of meetings and events, and export them to WAV, AIFF or MP3.</p>
 <ul>
 <li><b>Non-destructive</b>: the original audio files are never changed. Edits are kept in a project file (<code>.tapecut</code>) with unlimited undo.</li>
 <li><b>Clean joins</b>: deleting or pasting a range puts a crossfade on the join automatically, so there are no clicks.</li>
-<li><b>Sound shaping</b>: noise reduction, gate, 6-band EQ, compressor and limiter, worked with knobs and meters like analog equipment.</li>
+<li><b>Sound shaping</b>: DC notch, noise reduction, gate, 6-band EQ, de-esser, compressor (set up automatically from momentary peaks), limiter and dither removal, worked with knobs and meters like analog equipment.</li>
+<li><b>Normalize</b>: bring the peak to −1 dBFS, or the average level (loudness in LUFS, or RMS) to a target for broadcast, podcasts or streaming.</li>
 <li><b>Markers</b>: press K while listening to mark places, name them, and jump to them from a list.</li>
 <li><b>Media explorer</b>: see the audio files in a folder, listen to them, and import them.</li>
 <li><b>Presets</b>: keep effect settings under a name and use them with other recordings.</li>
@@ -35,8 +36,8 @@
 <tr><td><span class="num">3</span> Playback bar</td><td>Start, play / stop, end, loop, the time of the playhead, the selection, the zoom buttons (“Time” across, “Level” up and down; <a href="#s10">chapter 10</a>) and the project format. “EFFECTS BYPASSED” shows while you listen without the effects.</td></tr>
 <tr><td><span class="num">4</span> Overview</td><td>The whole program. The bright frame is the part shown below; click or drag to move it.</td></tr>
 <tr><td><span class="num">5</span> Waveform</td><td>The time ruler (orange flags are markers), then L and R (one lane in 1CH). Each clip (a run of imported audio) shows its file name at the top. The yellow line is the cursor (where playback starts); the green band is the selection.</td></tr>
-<tr><td><span class="num">6</span> Effects</td><td>Six tabs: Channels, Noise reduction, Gate, EQ, Compressor, Limiter / output (also <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>6</kbd>). Presets are at the top right (<a href="#s13">chapter 13</a>).</td></tr>
-<tr><td><span class="num">7</span> Meters</td><td>VU meters, digital meter, phase (2CH) and loudness, top to bottom (<a href="#s19">chapter 19</a>).</td></tr>
+<tr><td><span class="num">6</span> Effects</td><td>Seven tabs: Channels, Noise reduction, Gate, EQ, De-esser, Compressor, Limiter / output (also <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd>). Presets are at the top right (<a href="#s13">chapter 13</a>).</td></tr>
+<tr><td><span class="num">7</span> Meters</td><td>VU meters, digital meter, phase (2CH) and loudness, top to bottom (<a href="#s20">chapter 20</a>).</td></tr>
 <tr><td><span class="num">8</span> Status bar</td><td>Results of commands and notes on what is under the mouse.</td></tr>
 <tr><td><span class="num">9</span> Markers, Media</td><td>The Markers tab lists the markers (<a href="#s11">Markers</a>); the Media tab is the media explorer (<a href="#s5">Media explorer</a>). Show or hide the panel with its toolbar button or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.</td></tr></table>
 <p>Drag the border between the waveform and the effects up or down to share the space.</p>
@@ -98,7 +99,16 @@
 <tr><td>Keep only the selection</td><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td>Removes everything before and after it.</td></tr>
 <tr><td>Split at the cursor</td><td><kbd>S</kbd></td><td>Splits the clip in two; the sound does not change.</td></tr>
 <tr><td>Clip gain</td><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Raises or lowers the selection (or everything) by −48 to +24 dB.</td></tr>
-<tr><td>Normalize</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Brings the peak of the selection (or everything) to −1 dBFS, measured before the effects.</td></tr></table>
+<tr><td>Normalize (peak)</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Brings the peak of the selection (or everything) to −1 dBFS, measured before the effects.</td></tr>
+<tr><td>Normalize (average)</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Brings the average level of the selection (or everything) to a target (see below).</td></tr></table>
+<h3>Normalize (average)</h3>
+<figure><img src="images/normalize_en.png" alt=""><figcaption>“Normalize to an average level”, with the levels now and the peak it will have</figcaption></figure>
+<p>When recordings come in at different levels, this makes them sound equally loud. Edit → “Normalize (average)…” first measures the selection (or everything) before the effects and shows the levels.</p>
+<table class="wrap">
+<tr><td>Measure by</td><td><b>Loudness (LUFS)</b> is close to how loud it sounds and is what broadcast and streaming use (the usual choice). <b>RMS</b> is the average of the waveform.</td></tr>
+<tr><td>Target</td><td>The level to reach. The “Common” buttons give broadcast −24 (Japan) and −23 (EBU), podcasts −16 and streaming −14 LUFS.</td></tr>
+<tr><td>Change</td><td>How much it raises or lowers, and the peak that results. When the peak would go above the limiter's ceiling it tells you, and “Turn on the limiter…” turns the limiter on at the same time.</td></tr></table>
+<p>The change is applied as clip gain and one <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it.</p>
 
 <h2 id="s9">9. Joins and fades</h2>
 <h3>What happens at a cut</h3>
@@ -155,8 +165,14 @@
 <h3>Polarity</h3>
 <p>Turns the waveform upside down. On its own it sounds the same, but when two microphones picked up the same sound and one is reversed (wiring, placement), mixing them makes the sound thin and the bass disappear. If the phase on the meters goes below 0 (red), or 1CH sounds thin, try “Invert L” or “Invert R”; when the phase is positive again, it is fixed. “Invert 1CH” reverses the mixed mono output.</p>
 
+<h3>DC notch</h3>
+<p>Some recorders leave the whole waveform a little above or below the zero line (a DC offset). You cannot hear it, but it can click at edit points and make one side reach the ceiling sooner. The <b>DC notch</b> on the right of the Channels tab, the <b>very first</b> stage of the effects, removes only that offset.</p>
+<table class="wrap">
+<tr><td>Measure the DC offset</td><td>Measures the offset of the selection (or everything) before the effects, for L and R. Above 0.05 %, turn it ON. Also in the Effects menu.</td></tr>
+<tr><td>FREQUENCY</td><td>5 Hz is right for almost everything; 10–20 Hz when the offset drifts slowly. No audible bass is touched.</td></tr></table>
+
 <h2 id="s13">13. Working the effects</h2>
-<p>The effects are worked with <b>knobs</b> and <b>switches</b> like studio equipment. They run in the order of the tabs (noise reduction → gate → EQ → compressor → master gain → limiter), and exports use them as set.</p>
+<p>The effects are worked with <b>knobs</b> and <b>switches</b> like studio equipment. They run in this order: DC notch → channels → noise reduction → gate → EQ → de-esser → compressor → master gain → limiter → dither removal, and exports use them as set.</p>
 <table class="wrap">
 <tr><td>Turn a knob</td><td>Drag up or down (<kbd>Shift</kbd> for fine steps), use the wheel, or the arrow keys (<kbd>PageUp</kbd> / <kbd>PageDown</kbd> for big steps, <kbd>Home</kbd> / <kbd>End</kbd> to the ends)</td></tr>
 <tr><td>Back to the default</td><td>Double-click the knob</td></tr>
@@ -167,7 +183,7 @@
 <h3>Presets (saving and using settings)</h3>
 <p>Keep the effect settings under a name and use them again with other recordings: interviews in the same room with the same microphones, a meeting recorded every week, and so on. The controls are at the top right of the effect tabs.</p>
 <table class="wrap">
-<tr><td>Save…</td><td>Keeps everything on the tabs under a name: channels, noise reduction, gate, EQ, compressor, master gain and limiter. An existing name is replaced after asking. Effects → “Save the effect settings as a preset…” does the same.</td></tr>
+<tr><td>Save…</td><td>Keeps everything on the tabs under a name: DC notch, channels, noise reduction, gate, EQ, de-esser, compressor, master gain, limiter and dither removal. An existing name is replaced after asking. Effects → “Save the effect settings as a preset…” does the same.</td></tr>
 <tr><td>Using</td><td>Choose a preset in the Preset list and its settings are used. The audio files do not change, and it can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Effects → Use a preset has them too.</td></tr>
 <tr><td>Learned noise</td><td>Noise is different in every recording, so it is normally not kept. For recordings in the same place with the same microphones, tick “Include the learned noise” when saving. A preset without one keeps the noise learned in the current project.</td></tr>
 <tr><td>“…” button</td><td>Rename or delete a preset, save one as a file (to take it to another PC), add one from a file, open the presets folder.</td></tr></table>
@@ -205,9 +221,19 @@
 <tr><td>LO SHELF / HI SHELF</td><td>Raises or lowers everything below (above) the frequency.</td></tr>
 <tr><td>PEAK</td><td>Raises or lowers around the frequency only. Higher Q is narrower.</td></tr>
 <tr><td>LPF (low-pass)</td><td>Removes sound above the frequency.</td></tr></table>
-<div class="tip">For voice: muffled → lower 200–400 Hz a little. Hard to understand → raise 2–4 kHz a little. Sharp “s” sounds → lower 6–8 kHz a little. Cutting usually sounds more natural than boosting.</div>
+<div class="tip">For voice: muffled → lower 200–400 Hz a little. Hard to understand → raise 2–4 kHz a little. Sharp “s” sounds → use the <a href="#s17">de-esser</a> (lowering them with the EQ dulls everything else too). Cutting usually sounds more natural than boosting.</div>
 
-<h2 id="s17">17. Compressor</h2>
+<h2 id="s17">17. De-esser</h2>
+<figure><img src="images/fx_deesser_en.png" alt=""><figcaption>The De-esser tab; the needle shows how much the high band is lowered</figcaption></figure>
+<p>Softens only the sharp sounds made through the teeth (sibilance): “s”, “sh”, “ts”. It watches the band above the frequency, and only while that band gets loud does it lower <b>that band alone</b>; the rest of the voice is left as it is. It works after the EQ and before the compressor.</p>
+<table class="wrap">
+<tr><td>LISTEN</td><td>Hear only the band it works on, to set the frequency. Turn it off afterwards (it never goes into exports or the project).</td></tr>
+<tr><td>FREQUENCY</td><td>It watches and lowers from here up: about 6–8 kHz for women's and children's voices, 4–6 kHz for men's.</td></tr>
+<tr><td>THRESHOLD</td><td>It starts lowering when the band goes above this. Lower means more.</td></tr>
+<tr><td>RANGE</td><td>The most it lowers. Too much makes “s” sound like “f”: about 4–8 dB.</td></tr></table>
+<div class="tip">Turn on LISTEN and play: find the frequency where the “s” sounds are sharpest. Turn LISTEN off and lower THRESHOLD until the needle swings 3–6 dB on them.</div>
+
+<h2 id="s18">18. Compressor</h2>
 <figure><img src="images/fx_comp_en.png" alt=""><figcaption>The Compressor tab; the needle shows how much is being taken off</figcaption></figure>
 <p>Turns loud parts down by itself, so loud and quiet get closer and speech is easier to follow.</p>
 <table class="wrap">
@@ -219,8 +245,14 @@
 <tr><td>MAKE-UP</td><td>Raises the sound by what was taken off. With <b>AUTO</b> lit it is calculated for you.</td></tr></table>
 <p>The <b>GAIN REDUCTION</b> needle shows how many dB are being taken off. It rests at 0 on the right and swings left. For voice, 3–6 dB on the loud parts is natural. The graph shows input level (across) against output level (up).</p>
 <div class="tip">Start with RATIO 3, ATTACK 10 ms, RELEASE 150 ms and lower THRESHOLD until the needle swings 3–6 dB.</div>
+<h3>Find momentary peaks and set up</h3>
+<p>“Find momentary peaks and set up” below the panel (also in the Effects menu) searches the selection (or everything) for short sounds that are suddenly louder than what is around them: a knock on the desk, the start of a laugh, a breath hitting the microphone. They are shown as <b>red marks</b> on the waveform, and the compressor is set to catch only them:</p>
+<ul><li>THRESHOLD: just above the peaks of the rest of the sound</li>
+<li>RATIO: enough to bring the loudest peak to 3 dB above the threshold</li>
+<li>ATTACK 0.5 ms, RELEASE 80 ms, KNEE 2 dB, MAKE-UP 0 dB</li></ul>
+<p>The result is shown next to the button. It only turns the knobs, so adjust them by ear (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it). The red marks go away when you edit the waveform.</p>
 
-<h2 id="s18">18. Output and limiter</h2>
+<h2 id="s19">19. Output and limiter</h2>
 <figure><img src="images/fx_limiter_en.png" alt=""><figcaption>The Limiter / output tab</figcaption></figure>
 <p><b>MASTER GAIN</b> raises or lowers everything at the end of the effects (before the limiter). The <b>limiter</b> is a ceiling the sound never goes above: it looks 1.5 ms ahead and turns peaks down in time, so exports never clip.</p>
 <table class="wrap">
@@ -228,8 +260,14 @@
 <tr><td>CEILING</td><td>−1 dBFS is recommended (room for MP3, which can come out a little higher).</td></tr>
 <tr><td>RELEASE</td><td>How fast it comes back. Short sounds louder but distorts more easily (30–100 ms).</td></tr></table>
 <p>The <b>GR dB</b> LEDs show how much the limiter takes off. 1–3 dB now and then is fine. If red (6 dB or more) is lit all the time, lower MASTER GAIN or even out the level with the compressor first.</p>
+<h3>Dither removal</h3>
+<p><b>Dither removal</b> on the right is the <b>very last</b> stage. Where there should be silence but a faint hiss remains (dither added by an earlier step, or the last bits of noise), it makes the output true digital silence (all zeros). It opens at once when sound comes back, so the start of a word is not cut.</p>
+<table class="wrap">
+<tr><td>THRESHOLD</td><td>Sound below this for 50 ms becomes silence. 16-bit dither is around −90 dBFS, so −84 dBFS is a good start. Lower it if the tails of words disappear.</td></tr>
+<tr><td>SILENCE lamp</td><td>Lit blue during playback while the output is made silent.</td></tr></table>
+<p>While it is ON, export adds no dither to the silent parts when it writes 16 or 24 bit.</p>
 
-<h2 id="s19">19. Meters</h2>
+<h2 id="s20">20. Meters</h2>
 <figure class="small"><img src="images/meters_en.png" alt="" style="width:46%"><figcaption>Meters: 0 VU reference, VU meters, digital meter, phase and loudness</figcaption></figure>
 <p>The meters show the sound after the effects, as it will be exported.</p>
 <h3>VU meters (top)</h3>
@@ -241,7 +279,7 @@
 <h3>Loudness (LUFS)</h3>
 <p>Loudness as people hear it (ITU-R BS.1770). Momentary is 0.4 s, short-term 3 s, integrated the average since playback started; click to measure it again. Targets: streaming −14 to −16, TV −23 / −24, podcasts −16.</p>
 
-<h2 id="s20">20. Export</h2>
+<h2 id="s21">21. Export</h2>
 <figure class="mid"><img src="images/export_en.png" alt=""><figcaption>Export</figcaption></figure>
 <p>File → Export… (<kbd>Ctrl</kbd>+<kbd>E</kbd>).</p>
 <ul><li><b>Range</b>: the whole program or the selection only.</li>
@@ -251,14 +289,14 @@
 <li><b>MP3</b>: written at 44.1 or 48 kHz. Constant 192–320 kbps, or variable V0–V2, give high quality.</li></ul>
 <p>Exports always include the effects (the Ctrl+B bypass is for playback only), and the channels follow the project (2CH / 1CH). Export shares the work over all CPU cores, so it finishes much faster than real time.</p>
 
-<h2 id="s21">21. Saving and project files</h2>
+<h2 id="s22">22. Saving and project files</h2>
 <ul><li>File → Save project (<kbd>Ctrl</kbd>+<kbd>S</kbd>), Save project as… (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). Recent projects are under File → Recent projects.</li>
 <li>A project file (<code>.tapecut</code>) holds the edits, the markers and the effect settings. <b>It does not hold the audio</b>: it refers to the original files.</li>
 <li>Do not move or delete the original files. If one is missing when you open the project, Tapecut asks whether to look for it. Missing parts play as silence and show red hatching.</li>
 <li>Keep the project and its audio in one folder and you can move the folder: Tapecut also looks for files relative to the project.</li>
 <li>If there are unsaved changes when you close, Tapecut asks whether to save them.</li></ul>
 
-<h2 id="s22">22. Settings</h2>
+<h2 id="s23">23. Settings</h2>
 <figure class="mid"><img src="images/settings_en.png" alt=""><figcaption>Tools → Settings… (<kbd>Ctrl</kbd>+<kbd>,</kbd>)</figcaption></figure>
 <table class="wrap">
 <tr><td>Language, Look</td><td>English / Japanese, dark / light; “Same as Windows” at first. A new language applies the next time Tapecut starts.</td></tr>
@@ -270,18 +308,18 @@
 <tr><td>Export threads</td><td>How many CPU threads export uses; “All” at first.</td></tr>
 <tr><td>Decoded audio</td><td>Where and how much working copies of imported audio (decoded to 32-bit float for fast editing) take. “Clear” removes them; they are made again the next time a project is opened, which takes a moment. The original files are not touched.</td></tr></table>
 
-<h2 id="s23">23. Keyboard shortcuts</h2>
+<h2 id="s24">24. Keyboard shortcuts</h2>
 <p>Help → Keyboard shortcuts (<kbd>F1</kbd>) lists them all. The main ones:</p>
 <table class="wrap">
 <tr><th>Playback</th><td><kbd>Space</kbd> play / stop, <kbd>Enter</kbd> from the selection start, <kbd>Shift</kbd>+<kbd>Space</kbd> to the end, <kbd>P</kbd> around the cursor, <kbd>L</kbd> loop, <kbd>Ctrl</kbd>+<kbd>B</kbd> without effects</td></tr>
 <tr><th>Moving</th><td><kbd>Home</kbd> / <kbd>End</kbd>, <kbd>←</kbd> / <kbd>→</kbd> 1 s, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> 10 ms, <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> cuts, <kbd>[</kbd> / <kbd>]</kbd> selection start / end, <kbd>PageUp</kbd> / <kbd>PageDown</kbd></td></tr>
 <tr><th>Selecting</th><td><kbd>I</kbd> / <kbd>O</kbd> start / end, <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Esc</kbd></td></tr>
-<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
+<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> normalize (average), <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
 <tr><th>Markers</th><td><kbd>K</kbd> add, <kbd>,</kbd> / <kbd>.</kbd> previous / next marker, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> marker list (in the list: <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete, <kbd>Enter</kbd> play)</td></tr>
 <tr><th>View</th><td><kbd>↑</kbd> / <kbd>↓</kbd> zoom, <kbd>Ctrl</kbd>+<kbd>9</kbd> / <kbd>0</kbd> selection / everything, <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> vertical zoom, <kbd>Ctrl</kbd>+<kbd>8</kbd> / <kbd>7</kbd> fit / reset vertically, <kbd>R</kbd> reset meters, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> panel on the right, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> media explorer (in the list: <kbd>Space</kbd> listen)</td></tr>
-<tr><th>Other</th><td><kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>6</kbd> effect tabs, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>
+<tr><th>Other</th><td><kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd> effect tabs, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>
 
-<h2 id="s24">24. Troubleshooting</h2>
+<h2 id="s25">25. Troubleshooting</h2>
 <table class="wrap">
 <tr><th>Problem</th><th>What to check</th></tr>
 <tr><td>No sound</td><td>The output device in Settings, the Windows volume, whether the time in the playback bar runs. If the meters move, Tapecut is playing.</td></tr>
@@ -293,7 +331,7 @@
 <tr><td>An effect does nothing</td><td>Is its ON lit? Is Ctrl+B (bypass) on?</td></tr>
 <tr><td>“Windows protected your PC”</td><td>Check that the installer is signed by Fukuoka Shimin Hall Service, Inc., then choose “More info” → “Run anyway”.</td></tr></table>
 
-<h2 id="s25">25. License and contact</h2>
+<h2 id="s26">26. License and contact</h2>
 <p>Tapecut is free, open-source software (GNU General Public License version 3). It is provided “as is”, without warranty; keep the original files of important recordings. The licences of the bundled software (LAME, libsamplerate, minimp3, Qt) are in the <code>licenses</code> folder of the installation.</p>
 <table class="wrap"><tr><th>Web page</th><td>https://apps.fhs.co.jp/tapecut/en/</td></tr><tr><th>Source code</th><td>https://github.com/toshiyaaa/Tapecut</td></tr><tr><th>Contact</th><td>apps@fhs.fukuoka.jp</td></tr></table>
 <p class="foot">Tapecut © 2026 TOSHIYA INOUE · Distributed by Fukuoka Shimin Hall Service, Inc.<br>Product and standard names are trademarks or registered trademarks of their owners.</p>

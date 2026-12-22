@@ -805,6 +805,7 @@ QString helpTitle(const QString& topic)
         {QStringLiteral("noise"), QT_TRANSLATE_NOOP("tc::Help", "Noise reduction")},
         {QStringLiteral("gate"), QT_TRANSLATE_NOOP("tc::Help", "Gate")},
         {QStringLiteral("eq"), QT_TRANSLATE_NOOP("tc::Help", "EQ")},
+        {QStringLiteral("deesser"), QT_TRANSLATE_NOOP("tc::Help", "De-esser")},
         {QStringLiteral("comp"), QT_TRANSLATE_NOOP("tc::Help", "Compressor")},
         {QStringLiteral("limiter"), QT_TRANSLATE_NOOP("tc::Help", "Output and limiter")},
         {QStringLiteral("export"), QT_TRANSLATE_NOOP("tc::Help", "Export")},

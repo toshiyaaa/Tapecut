@@ -59,8 +59,15 @@ std::vector<float> renderRange(const RenderPlan& plan, const ChainParamsPtr& par
     return out;
 }
 
-ExportResult runExport(const ExportJob& job, const std::function<void(double)>& progress, std::atomic<bool>* cancel)
+ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>& progress, std::atomic<bool>* cancel)
 {
+    // LISTEN on the de-esser is only for setting it up: never in a file.
+    ExportJob job = jobIn;
+    if (job.params && job.params->deListen) {
+        auto p = std::make_shared<ChainParams>(*job.params);
+        p->deListen = false;
+        job.params = p;
+    }
     ExportResult result;
     QElapsedTimer timer;
     timer.start();
@@ -86,6 +93,7 @@ ExportResult runExport(const ExportJob& job, const std::function<void(double)>& 
         auto o = std::make_unique<Out>();
         o->target = t;
         o->target.format.channels = outCh;
+        o->target.format.keepSilence = job.params->drOn; // dither removal: no dither on digital silence
         QString err;
         o->writer = createWriter(t.path, o->target.format, &err);
         if (!o->writer) {

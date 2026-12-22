@@ -255,6 +255,11 @@ QString msText(double v)
     return v < 10 ? QStringLiteral("%1 ms").arg(v, 0, 'f', 1) : QStringLiteral("%1 ms").arg(v, 0, 'f', 0);
 }
 
+QString hzText(double v)
+{
+    return v >= 1000 ? QStringLiteral("%1 kHz").arg(v / 1000.0, 0, 'f', 1) : QStringLiteral("%1 Hz").arg(v, 0, 'f', v < 10 ? 1 : 0);
+}
+
 } // namespace
 
 EffectsPanel::EffectsPanel(Project* project, QWidget* parent) : QWidget(parent), m_project(project)
@@ -266,6 +271,7 @@ EffectsPanel::EffectsPanel(Project* project, QWidget* parent) : QWidget(parent),
     m_tabs->addTab(buildNoise(), tr("Noise reduction"));
     m_tabs->addTab(buildGate(), tr("Gate"));
     m_tabs->addTab(buildEq(), tr("EQ"));
+    m_tabs->addTab(buildDeEsser(), tr("De-esser"));
     m_tabs->addTab(buildComp(), tr("Compressor"));
     m_tabs->addTab(buildOutput(), tr("Limiter / output"));
     for (int i = 0; i < m_tabs->count(); ++i)
@@ -596,7 +602,10 @@ void EffectsPanel::refresh()
     m_refreshing = false;
 }
 
-void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, bool playing)
+void EffectsPanel::setDcState(const QString& text) { m_dcState->setText(text); }
+void EffectsPanel::setPeakState(const QString& text) { m_peakState->setText(text); }
+
+void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, bool playing, float deEssDb, bool ditherSilent)
 {
     const ChainParams& p = m_project->params();
     const bool gate = playing && p.gateOn;
@@ -605,6 +614,8 @@ void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, boo
     m_gateAtten->setValue(gate ? gateDb : 0.0);
     m_compGr->setReduction(playing && p.compOn ? compDb : 0.0);
     m_limGr->setValue(playing && p.limOn ? limDb : 0.0);
+    m_deGr->setReduction(playing && p.deOn ? deEssDb : 0.0);
+    m_drLamp->setLit(playing && p.drOn && ditherSilent);
 }
 
 QWidget* EffectsPanel::buildChannels()
@@ -657,7 +668,33 @@ QWidget* EffectsPanel::buildChannels()
     grid->addLayout(inv, 2, 1);
     grid->setColumnStretch(1, 1);
     plate->body()->addWidget(box, 1);
-    lay->addWidget(plate);
+
+    // DC notch: first in the chain, before the channel stage
+    auto* dc = new Faceplate(tr("DC notch"), w);
+    dc->header()->addWidget(power(dc, tr("ON"), tr("DC notch on/off"), &ChainParams::dcOn));
+    dc->header()->addWidget(new HelpButton(QStringLiteral("channels"), dc));
+    auto* dcFreq = knob(dc, tr("Frequency"), 1, 20, 5, Knob::Scale::Log, 1, QStringLiteral("Hz"), tr("DC notch frequency"), 150, &ChainParams::dcHz);
+    dcFreq->setFormat(hzText);
+    dc->body()->addWidget(dcFreq);
+    dc->body()->addWidget(plateDivider(dc));
+    auto* dcCol = new QVBoxLayout;
+    dcCol->setSpacing(6);
+    auto* measure = new QPushButton(tr("Measure the DC offset"), dc);
+    measure->setToolTip(tr("Measures the offset of the selection (or of the whole program) before the effects."));
+    dcCol->addWidget(measure, 0, Qt::AlignLeft);
+    m_dcState = Theme::makeLabel(QString(), "muted", dc);
+    m_dcState->setWordWrap(true);
+    m_dcState->setMinimumWidth(190);
+    dcCol->addWidget(m_dcState);
+    dcCol->addStretch();
+    dc->body()->addLayout(dcCol, 1);
+    connect(measure, &QPushButton::clicked, this, &EffectsPanel::dcMeasureRequested);
+
+    auto* plates = new QHBoxLayout;
+    plates->setSpacing(8);
+    plates->addWidget(plate, 3);
+    plates->addWidget(dc, 2);
+    lay->addLayout(plates);
     m_channelNote = note(QString(), w);
     lay->addWidget(m_channelNote);
     lay->addStretch();
@@ -888,8 +925,51 @@ QWidget* EffectsPanel::buildComp()
     m_compGraph->setToolTip(tr("Input level (across) and output level (up), in dB"));
     b->addWidget(m_compGraph, 0, Qt::AlignVCenter);
     lay->addWidget(plate);
+    auto* peakRow = new QHBoxLayout;
+    peakRow->setSpacing(10);
+    auto* peakBtn = new QPushButton(Icons::make(QStringLiteral("peak")), tr("Find momentary peaks and set up"), w);
+    peakBtn->setToolTip(tr("Finds short, sudden peaks (a knock, a burst of a laugh, a plosive) in the selection or the whole program, "
+                           "and sets the compressor to catch only them."));
+    peakRow->addWidget(peakBtn);
+    m_peakState = Theme::makeLabel(QString(), "muted", w);
+    m_peakState->setWordWrap(true);
+    peakRow->addWidget(m_peakState, 1);
+    lay->addLayout(peakRow);
+    connect(peakBtn, &QPushButton::clicked, this, &EffectsPanel::peakCompRequested);
     lay->addStretch();
     m_refreshers.push_back([this, makeup]() { makeup->setEnabled(!m_project->params().compAutoMakeup); });
+    return pg;
+}
+
+QWidget* EffectsPanel::buildDeEsser()
+{
+    QWidget* w;
+    QVBoxLayout* lay;
+    QWidget* pg = page(this, &w, &lay);
+    auto* plate = new Faceplate(tr("De-esser"), w);
+    plate->header()->addWidget(power(plate, tr("ON"), tr("De-esser on/off"), &ChainParams::deOn));
+    auto* listen = power(plate, tr("LISTEN"), tr("De-esser: listen to the band"), &ChainParams::deListen);
+    listen->setLampColor(QColor(0xFF, 0xB0, 0x20));
+    listen->setToolTip(tr("Hear only the band the de-esser works on, to find the frequency of the “s” sounds"));
+    plate->header()->addWidget(listen);
+    plate->header()->addWidget(new HelpButton(QStringLiteral("deesser"), plate));
+    auto* b = plate->body();
+    auto* freq = knob(plate, tr("Frequency"), 2000, 12000, 6000, Knob::Scale::Log, 0, QStringLiteral("Hz"), tr("De-esser frequency"), 160, &ChainParams::deFreqHz);
+    freq->setFormat(hzText);
+    b->addWidget(freq);
+    b->addWidget(knob(plate, tr("Threshold"), -60, 0, -30, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("De-esser threshold"), 161, &ChainParams::deThresholdDb));
+    b->addWidget(knob(plate, tr("RANGE"), 0, 24, 8, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("De-esser range"), 162, &ChainParams::deRangeDb));
+    b->addWidget(plateDivider(plate));
+    m_deGr = new NeedleMeter(NeedleMeter::Kind::GainReduction, QString(), plate);
+    m_deGr->setMinimumSize(200, 116);
+    m_deGr->setMaximumWidth(260);
+    b->addWidget(m_deGr, 1);
+    b->addStretch();
+    lay->addWidget(plate);
+    lay->addWidget(note(tr("Lowers only the high band (from the frequency up) while the “s”, “sh” and “ts” sounds are loud; "
+                           "the rest of the voice stays as it is. Turn on LISTEN to hear the band and find the frequency "
+                           "(about 5–8 kHz for most voices), then lower the threshold until the “s” sounds soften."), w));
+    lay->addStretch();
     return pg;
 }
 
@@ -918,8 +998,31 @@ QWidget* EffectsPanel::buildOutput()
     m_limGr->setColors(QColor(0xF5, 0xC5, 0x18), QColor(0xFF, 0x3B, 0x2A), 6);
     b->addWidget(m_limGr);
     b->addStretch();
-    lay->addWidget(plate);
-    lay->addWidget(note(tr("The limiter looks 1.5 ms ahead, so peaks never go above the ceiling. The master gain is applied before it."), w));
+
+    // Dither removal: last in the chain
+    auto* dr = new Faceplate(tr("Dither removal"), w);
+    dr->header()->addWidget(power(dr, tr("ON"), tr("Dither removal on/off"), &ChainParams::drOn));
+    dr->header()->addWidget(new HelpButton(QStringLiteral("limiter"), dr));
+    dr->body()->addWidget(knob(dr, tr("Threshold"), -120, -50, -84, Knob::Scale::Linear, 0, QStringLiteral("dBFS"),
+                               tr("Dither removal threshold"), 170, &ChainParams::drThresholdDb));
+    dr->body()->addWidget(plateDivider(dr));
+    auto* drCol = new QVBoxLayout;
+    drCol->addStretch();
+    m_drLamp = new Lamp(tr("SILENCE"), QColor(0x4A, 0xB0, 0xFF), dr);
+    m_drLamp->setToolTip(tr("Lit while the output is made true digital silence"));
+    drCol->addWidget(m_drLamp, 0, Qt::AlignHCenter);
+    drCol->addStretch();
+    dr->body()->addLayout(drCol);
+    dr->body()->addStretch();
+
+    auto* plates = new QHBoxLayout;
+    plates->setSpacing(8);
+    plates->addWidget(plate, 3);
+    plates->addWidget(dr, 2);
+    lay->addLayout(plates);
+    lay->addWidget(note(tr("The limiter looks 1.5 ms ahead, so peaks never go above the ceiling. The master gain is applied before it. "
+                           "Dither removal comes last: where only dither or the last bits of noise remain, the output becomes true digital "
+                           "silence (and export adds no dither there)."), w));
     lay->addStretch();
     return pg;
 }

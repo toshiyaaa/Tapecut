@@ -15,6 +15,8 @@
 #include <QDir>
 #include <QElapsedTimer>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -388,6 +390,141 @@ int main(int argc, char** argv)
         }
     }
 
+    // ---- 5b. DC notch, de-esser, dither removal, levels, momentary peaks
+    {
+        // Runs a chain over one signal (both channels) and returns the output, latency removed.
+        const auto runChain = [rate](const ChainParamsPtr& p, const std::vector<float>& in) {
+            Chain c(rate);
+            c.setParams(p);
+            c.reset();
+            const int lat = Chain::latencyFor(rate);
+            std::vector<float> out;
+            std::vector<float> L(4096), R(4096);
+            const size_t total = in.size() + size_t(lat);
+            for (size_t t = 0; t < total; t += 4096) {
+                const int n = int(std::min<size_t>(4096, total - t));
+                for (int i = 0; i < n; ++i)
+                    L[size_t(i)] = R[size_t(i)] = t + size_t(i) < in.size() ? in[t + size_t(i)] : 0.0f;
+                c.process(L.data(), R.data(), n);
+                out.insert(out.end(), L.begin(), L.begin() + n);
+            }
+            out.erase(out.begin(), out.begin() + lat);
+            out.resize(in.size());
+            return out;
+        };
+        const auto rmsDb = [](const std::vector<float>& v, size_t a, size_t b) {
+            double s = 0;
+            for (size_t i = a; i < b; ++i) s += double(v[i]) * v[i];
+            return 10 * std::log10(s / double(b - a) + 1e-30);
+        };
+        const auto tone = [rate](double hz, double amp, double offset, double seconds) {
+            std::vector<float> v(size_t(seconds * rate));
+            for (size_t i = 0; i < v.size(); ++i)
+                v[i] = float(offset + amp * std::sin(2 * std::numbers::pi * hz * double(i) / rate));
+            return v;
+        };
+
+        // DC notch: removes an offset of 0.2, leaves 1 kHz alone
+        auto pdc = std::make_shared<ChainParams>();
+        pdc->dcOn = true;
+        const auto inDc = tone(1000, 0.3, 0.2, 3.0);
+        const auto outDc = runChain(pdc, inDc);
+        double mean = 0;
+        for (size_t i = size_t(2 * rate); i < outDc.size(); ++i) mean += outDc[i];
+        mean /= double(rate);
+        const double keep = rmsDb(outDc, size_t(2 * rate), outDc.size()) - rmsDb(tone(1000, 0.3, 0, 3.0), size_t(2 * rate), size_t(3 * rate));
+        check(std::abs(mean) < 1e-3 && std::abs(keep) < 0.05, "DC notch: offset 0.2 removed, 1 kHz kept (dB)", keep);
+
+        // De-esser: lowers 8 kHz, leaves 300 Hz alone
+        auto pde = std::make_shared<ChainParams>();
+        pde->deOn = true;
+        pde->deFreqHz = 5000;
+        pde->deThresholdDb = -40;
+        pde->deRangeDb = 10;
+        const auto hi = tone(8000, 0.3, 0, 2.0), lo = tone(300, 0.3, 0, 2.0);
+        const double hiCut = rmsDb(hi, size_t(rate), hi.size()) - rmsDb(runChain(pde, hi), size_t(rate), hi.size());
+        const double loCut = rmsDb(lo, size_t(rate), lo.size()) - rmsDb(runChain(pde, lo), size_t(rate), lo.size());
+        check(hiCut > 6.0 && hiCut < 10.5, "de-esser: 8 kHz lowered (dB)", hiCut);
+        check(std::abs(loCut) < 0.1, "de-esser: 300 Hz untouched (dB)", loCut);
+        pde->deListen = true;
+        const double loListen = rmsDb(runChain(pde, lo), size_t(rate), lo.size());
+        check(loListen < -60, "de-esser LISTEN: 300 Hz is not in the band (dBFS)", loListen);
+
+        // Dither removal: 16-bit dither becomes exact zeros, a quiet tone passes untouched
+        auto pdr = std::make_shared<ChainParams>();
+        pdr->drOn = true;
+        std::vector<float> dith(static_cast<size_t>(rate));
+        std::mt19937 rng(3);
+        std::uniform_real_distribution<float> u(-1.0f / 32768.0f, 1.0f / 32768.0f);
+        for (float& v : dith) v = u(rng) + u(rng);
+        const auto outDith = runChain(pdr, dith);
+        bool zeros = true;
+        for (size_t i = size_t(rate / 5); i < outDith.size(); ++i) zeros = zeros && outDith[i] == 0.0f;
+        check(zeros, "dither removal: dither becomes digital silence");
+        const auto quiet = tone(440, 0.01, 0, 1.0); // -40 dBFS
+        const auto outQuiet = runChain(pdr, quiet);
+        double maxErr = 0;
+        for (size_t i = 0; i < quiet.size(); ++i) maxErr = std::max(maxErr, double(std::abs(outQuiet[i] - quiet[i])));
+        check(maxErr < 1e-6, "dither removal: a -40 dBFS tone passes untouched", maxErr);
+        std::vector<float> burst(static_cast<size_t>(rate), 0.0f); // silence, then a tone: its start is kept
+        for (size_t i = size_t(rate / 2); i < burst.size(); ++i) burst[i] = float(0.5 * std::sin(2 * std::numbers::pi * 1000 * double(i) / rate));
+        const auto outBurst = runChain(pdr, burst);
+        double startErr = 0;
+        for (size_t i = size_t(rate / 2); i < size_t(rate / 2 + 480); ++i) startErr = std::max(startErr, double(std::abs(outBurst[i] - burst[i])));
+        check(startErr < 1e-6, "dither removal: the start of a sound after silence is not cut", startErr);
+
+        // The writer adds no dither on digital silence when asked
+        SampleQuantizer qd(SampleFormat::Int16, true), qk(SampleFormat::Int16, true, 0x5EED1234u, true);
+        std::vector<float> z(4096, 0.0f);
+        std::vector<uint8_t> bd(z.size() * 2), bk(z.size() * 2);
+        qd.toLittleEndian(z.data(), int64_t(z.size()), bd.data());
+        qk.toLittleEndian(z.data(), int64_t(z.size()), bk.data());
+        check(std::any_of(bd.begin(), bd.end(), [](uint8_t v) { return v != 0; }) && std::all_of(bk.begin(), bk.end(), [](uint8_t v) { return v == 0; }),
+              "16-bit export: no dither on digital silence with dither removal");
+
+        // Levels: a 1 kHz sine at -20 dBFS in both channels is -20 LUFS, RMS -23 dBFS
+        WriteFormat f;
+        f.sampleRate = rate;
+        f.sampleFormat = SampleFormat::Float32;
+        std::vector<float> st(size_t(rate * 10 * 2));
+        for (size_t i = 0; i < st.size(); i += 2)
+            st[i] = st[i + 1] = float(0.1 * std::sin(2 * std::numbers::pi * 1000 * double(i / 2) / rate));
+        for (size_t i = 0; i < st.size(); i += 2) st[i] += 0.01f; // DC in L
+        const QString path = QDir(work).filePath(QStringLiteral("tone.wav"));
+        writeFile(path, f, st);
+        QString err;
+        auto srcTone = loadSource(path, rate, cache, {}, &err);
+        SourceMap toneMap{{1, srcTone}};
+        RenderPlan tplan(ClipList{Clip{1, 0, srcTone ? srcTone->frames : 0}}, toneMap, FadeShape::EqualPower);
+        const RangeLevels lv = measureRange(tplan, ChainParams{}, rate, 0, tplan.length());
+        check(std::abs(lv.lufs + 20.0) < 0.3 && std::abs(lv.dc[0] - 0.01) < 1e-4 && std::abs(lv.dc[1]) < 1e-4,
+              "measured: -20 dBFS 1 kHz sine = -20 LUFS, DC of L 0.01 (LUFS)", lv.lufs);
+
+        // Momentary peaks: three 5 ms knocks over a steady tone are found; a long loud part is not
+        std::vector<float> knock(size_t(rate * 10 * 2));
+        for (size_t i = 0; i < knock.size(); i += 2) {
+            const size_t fr = i / 2;
+            double v = 0.1 * std::sin(2 * std::numbers::pi * 200 * double(fr) / rate);
+            if (fr >= size_t(rate * 6) && fr < size_t(rate * 7)) v *= 2.0; // a louder second: not a peak
+            for (double at : {2.0, 4.0, 8.5})
+                if (fr >= size_t(at * rate) && fr < size_t(at * rate) + 240)
+                    v += 0.7 * std::sin(2 * std::numbers::pi * 1500 * double(fr) / rate);
+            knock[i] = knock[i + 1] = float(v);
+        }
+        const QString kpath = QDir(work).filePath(QStringLiteral("knocks.wav"));
+        writeFile(kpath, f, knock);
+        auto srcK = loadSource(kpath, rate, cache, {}, &err);
+        SourceMap kMap{{1, srcK}};
+        RenderPlan kplan(ClipList{Clip{1, 0, srcK ? srcK->frames : 0}}, kMap, FadeShape::EqualPower);
+        const BlockLevels bl = scanBlocks(kplan, ChainParams{}, rate, 0, kplan.length());
+        const PeakFind pf = findPeaks(bl, 10.0);
+        bool near = pf.at.size() == 3;
+        for (size_t k = 0; near && k < 3; ++k)
+            near = std::abs(double(pf.at[k]) / rate - std::array<double, 3>{2.0, 4.0, 8.5}[k]) < 0.01;
+        check(near && pf.thresholdDb > -20.0 && pf.thresholdDb < -6.0, "momentary peaks: 3 knocks found, threshold above the tone (dB)", pf.thresholdDb);
+        std::printf("      peaks %zu, threshold %.1f dB, loudest %.1f dB\n", pf.at.size(), pf.thresholdDb, pf.loudestDb);
+    }
+
     // ---- 6. Parallel export = single pass, with every effect on
     {
         ClipList clips{Clip{1, 0, src48->frames}, Clip{2, 0, src441->frames}, Clip{1, 0, src48->frames}};
@@ -405,6 +542,11 @@ int main(int argc, char** argv)
         params->compOn = true;
         params->limOn = true;
         params->masterGainDb = 6;
+        params->dcOn = true;
+        params->deOn = true;
+        params->deThresholdDb = -40;
+        params->drOn = true;
+        params->drThresholdDb = -50; // so it really closes in the quiet parts
 
         ExportJob job;
         job.plan = plan;

@@ -164,6 +164,182 @@ void LevelAnalyzer::resetIntegrated()
     m_blockFill = 0;
 }
 
+RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int rate, int64_t a, int64_t b,
+                         std::atomic<int>* progress, std::atomic<bool>* cancel)
+{
+    RangeLevels r;
+    r.channels = params.outChannels == 1 ? 1 : 2;
+    if (b <= a)
+        return r;
+    LevelAnalyzer an(rate);
+    constexpr int kChunk = 65536;
+    std::vector<float> L(kChunk), R(kChunk);
+    double sumSq = 0, sumL = 0, sumR = 0;
+    float peak = 0;
+    for (int64_t t = a; t < b; t += kChunk) {
+        if (cancel && cancel->load())
+            return r;
+        const int n = int(std::min<int64_t>(kChunk, b - t));
+        plan.render(t, n, L.data(), R.data());
+        for (int i = 0; i < n; ++i) {
+            sumL += L[size_t(i)];
+            sumR += R[size_t(i)];
+        }
+        if (r.channels == 1) {
+            for (int i = 0; i < n; ++i)
+                L[size_t(i)] = params.monoMode == MonoMode::Mix ? 0.5f * (L[size_t(i)] + R[size_t(i)])
+                               : params.monoMode == MonoMode::Left ? L[size_t(i)] : R[size_t(i)];
+        }
+        for (int i = 0; i < n; ++i) {
+            const float l = L[size_t(i)], rr = r.channels == 2 ? R[size_t(i)] : l;
+            sumSq += r.channels == 2 ? 0.5 * (double(l) * l + double(rr) * rr) : double(l) * l;
+            peak = std::max({peak, std::abs(l), std::abs(rr)});
+        }
+        an.process(L.data(), R.data(), n, r.channels);
+        if (progress)
+            *progress = int((t + n - a) * 1000 / (b - a));
+    }
+    const double frames = double(b - a);
+    r.dc[0] = sumL / frames;
+    r.dc[1] = sumR / frames;
+    r.rmsDb = sumSq > 0 ? 10.0 * std::log10(sumSq / frames) : -200.0;
+    r.peakDb = peak > 0 ? 20.0 * std::log10(double(peak)) : -200.0;
+    r.lufs = an.take().integratedLufs;
+    return r;
+}
+
+BlockLevels scanBlocks(const RenderPlan& plan, const ChainParams& params, int rate, int64_t a, int64_t b,
+                       std::atomic<int>* progress, std::atomic<bool>* cancel)
+{
+    BlockLevels out;
+    out.blockFrames = std::max(1, rate / 100);
+    out.start = a;
+    if (b <= a)
+        return out;
+    // The chain up to the compressor
+    auto p = std::make_shared<ChainParams>(params);
+    p->compOn = p->limOn = p->drOn = p->deListen = false;
+    p->masterGainDb = 0;
+    Chain chain(rate);
+    chain.setParams(p);
+    const int latency = Chain::latencyFor(rate);
+    const int64_t feedFrom = std::max<int64_t>(0, a - latency - rate); // a second to settle
+    const int64_t feedTo = b + latency;
+    const int64_t blocks = (b - a + out.blockFrames - 1) / out.blockFrames;
+    out.peak.assign(size_t(blocks), 0.0f);
+    out.ms.assign(size_t(blocks), 0.0f);
+    out.peakAt.assign(size_t(blocks), a);
+    std::vector<double> sums(size_t(blocks), 0.0);
+    std::vector<int> counts(size_t(blocks), 0);
+    constexpr int kChunk = 32768;
+    std::vector<float> L(kChunk), R(kChunk);
+    for (int64_t t = feedFrom; t < feedTo; t += kChunk) {
+        if (cancel && cancel->load())
+            return out;
+        const int n = int(std::min<int64_t>(kChunk, feedTo - t));
+        plan.render(t, n, L.data(), R.data()); // past the end: silence
+        const int ch = chain.process(L.data(), R.data(), n);
+        for (int i = 0; i < n; ++i) {
+            const int64_t when = t + i - latency; // the input frame this output belongs to
+            if (when < a || when >= b)
+                continue;
+            const size_t k = size_t((when - a) / out.blockFrames);
+            const float l = L[size_t(i)], r = ch == 2 ? R[size_t(i)] : l;
+            const float pk = std::max(std::abs(l), std::abs(r));
+            if (pk > out.peak[k]) {
+                out.peak[k] = pk;
+                out.peakAt[k] = when;
+            }
+            sums[k] += 0.5 * (double(l) * l + double(r) * r);
+            ++counts[k];
+        }
+        if (progress)
+            *progress = int(std::clamp<int64_t>((t + n - feedFrom) * 1000 / std::max<int64_t>(1, feedTo - feedFrom), 0, 1000));
+    }
+    for (size_t k = 0; k < sums.size(); ++k)
+        out.ms[k] = counts[k] ? float(sums[k] / counts[k]) : 0.0f;
+    return out;
+}
+
+PeakFind findPeaks(const BlockLevels& bl, double standOutDb)
+{
+    PeakFind f;
+    const int n = int(bl.peak.size());
+    if (n == 0)
+        return f;
+    const auto db = [](double v) { return v > 1e-12 ? 20.0 * std::log10(v) : -240.0; };
+    std::vector<double> pk(static_cast<size_t>(n));
+    for (int i = 0; i < n; ++i)
+        pk[size_t(i)] = db(bl.peak[size_t(i)]);
+    // Mean square around each block (about 0.4 s), by prefix sums
+    std::vector<double> pre(size_t(n) + 1, 0.0);
+    for (int i = 0; i < n; ++i)
+        pre[size_t(i) + 1] = pre[size_t(i)] + bl.ms[size_t(i)];
+    const int half = 20;
+    std::vector<double> typical;
+    for (int i = 0; i < n; ++i) {
+        f.loudestDb = std::max(f.loudestDb, pk[size_t(i)]);
+        if (bl.ms[size_t(i)] > 1e-6)
+            typical.push_back(10.0 * std::log10(double(bl.ms[size_t(i)])));
+    }
+    if (!typical.empty()) {
+        std::nth_element(typical.begin(), typical.begin() + long(typical.size() / 2), typical.end());
+        f.typicalDb = typical[typical.size() / 2];
+    }
+    std::vector<char> isPeak(size_t(n), 0);
+    for (int i = 0; i < n; ++i) {
+        if (pk[size_t(i)] < -45.0)
+            continue;
+        const int lo = std::max(0, i - half), hi = std::min(n, i + half + 1);
+        const double local = (pre[size_t(hi)] - pre[size_t(lo)]) / double(hi - lo);
+        const double localDb = local > 1e-12 ? 10.0 * std::log10(local) : -240.0;
+        if (pk[size_t(i)] - localDb < standOutDb)
+            continue;
+        // Short: it is above the blocks a little further around it, not a loud passage
+        double around = -240.0;
+        for (int j = std::max(0, i - 15); j < std::min(n, i + 16); ++j)
+            if (std::abs(j - i) > 2)
+                around = std::max(around, pk[size_t(j)]);
+        if (pk[size_t(i)] - around < 3.0)
+            continue;
+        isPeak[size_t(i)] = 1;
+    }
+    // One peak per 50 ms: the highest block
+    for (int i = 0; i < n;) {
+        if (!isPeak[size_t(i)]) {
+            ++i;
+            continue;
+        }
+        int best = i, j = i;
+        while (j < n && j - best <= 5) {
+            if (isPeak[size_t(j)] && pk[size_t(j)] > pk[size_t(best)])
+                best = j;
+            ++j;
+        }
+        f.at.push_back(bl.peakAt[size_t(best)]);
+        f.db.push_back(float(pk[size_t(best)]));
+        i = j;
+    }
+    // Threshold: just above the rest of the sound (99th percentile of the other blocks' peaks)
+    std::vector<double> rest;
+    for (int i = 0; i < n; ++i) {
+        bool near = false;
+        for (int j = std::max(0, i - 3); j < std::min(n, i + 4) && !near; ++j)
+            near = isPeak[size_t(j)];
+        if (!near && pk[size_t(i)] > -60.0)
+            rest.push_back(pk[size_t(i)]);
+    }
+    double thr = f.loudestDb - 6.0;
+    if (!rest.empty()) {
+        std::sort(rest.begin(), rest.end());
+        thr = rest[std::min(rest.size() - 1, size_t(double(rest.size()) * 0.99))] + 1.0;
+    }
+    if (!f.db.empty())
+        thr = std::min(thr, double(*std::min_element(f.db.begin(), f.db.end())) - 1.0);
+    f.thresholdDb = std::clamp(thr, -60.0, 0.0);
+    return f;
+}
+
 std::vector<float> learnNoiseProfile(const RenderPlan& plan, const ChainParams& channelParams, int rate,
                                      int64_t a, int64_t b, std::atomic<bool>* cancel)
 {
