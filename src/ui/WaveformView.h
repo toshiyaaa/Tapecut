@@ -42,6 +42,9 @@ public:
     void setFollow(bool on) { m_follow = on; }
 
     int64_t frameAt(int x) const;
+    // Index of the marker whose flag is at x (in the ruler), or -1.
+    int markerAt(int x) const;
+    static QColor markerColor();
     int xOf(double frame) const;
 
 signals:
@@ -52,6 +55,7 @@ signals:
     void seekRequested(int64_t t);     // click in the ruler
     void contextMenuAt(const QPoint& globalPos, int64_t t);
     void message(const QString& text); // for the status bar
+    void markerRenameRequested(int index); // double-click on a marker's flag
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -65,7 +69,7 @@ protected:
     void leaveEvent(QEvent*) override;
 
 private:
-    enum class Drag { None, Select, FadeIn, FadeOut, Ruler };
+    enum class Drag { None, Select, FadeIn, FadeOut, Ruler, Marker };
     struct Handle { int clip = -1; bool fadeIn = true; int x = 0; };
 
     int laneWidth() const { return width(); }
@@ -90,6 +94,9 @@ private:
     Handle m_dragHandle;
     ClipList m_dragClips; // before the fade drag
     int m_mergeKey = 5000;
+    int m_dragMarker = -1;
+    MarkerList m_dragMarkers;
+    void drawMarkers(QPainter& p, const QRect& lanes);
     QPoint m_pressPos;
     QPoint m_mousePos;
     QTimer m_scrollTimer;

@@ -11,12 +11,28 @@
 #include <QString>
 #include <QUndoStack>
 
+class QJsonObject;
+
 namespace tc {
+
+// A named point in the program, for finding places while editing. It stays on its sound when
+// parts before it are cut or pasted.
+struct Marker {
+    int64_t at = 0;
+    QString name;
+    bool operator==(const Marker&) const = default;
+};
+using MarkerList = std::vector<Marker>;
 
 struct EditState {
     ClipList clips;
     ChainParams params;
+    MarkerList markers; // sorted by position
 };
+
+// Effect settings as JSON (project files and presets).
+QJsonObject chainParamsToJson(const ChainParams& p);
+ChainParams chainParamsFromJson(const QJsonObject& o);
 
 class Project : public QObject {
     Q_OBJECT
@@ -48,6 +64,8 @@ public:
     void apply(const QString& text, const ClipList& clips, const ChainParams& params, int mergeKey = -1);
     void applyClips(const QString& text, const ClipList& clips);
     void applyParams(const QString& text, const ChainParams& params, int mergeKey = -1);
+    const MarkerList& markers() const { return m_state.markers; }
+    void applyMarkers(const QString& text, MarkerList markers, int mergeKey = -1);
     QUndoStack* undoStack() { return &m_undo; }
 
     // Ready-made data for playback and export (rebuilt after each change).

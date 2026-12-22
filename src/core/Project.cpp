@@ -102,9 +102,19 @@ SourcePtr Project::source(int id) const
     return it == m_sources.end() ? nullptr : it->second;
 }
 
+static void sortMarkers(MarkerList& m)
+{
+    std::stable_sort(m.begin(), m.end(), [](const Marker& a, const Marker& b) { return a.at < b.at; });
+}
+
 void Project::apply(const QString& text, const ClipList& clips, const ChainParams& params, int mergeKey)
 {
-    EditState after{clips, params};
+    EditState after{clips, params, m_state.markers};
+    if (clips != m_state.clips) {
+        for (Marker& m : after.markers)
+            m.at = remapPosition(m_state.clips, clips, m.at);
+        sortMarkers(after.markers);
+    }
     m_undo.push(new StateCommand(this, text, m_state, std::move(after), mergeKey));
 }
 
@@ -116,6 +126,19 @@ void Project::applyClips(const QString& text, const ClipList& clips)
 void Project::applyParams(const QString& text, const ChainParams& params, int mergeKey)
 {
     apply(text, m_state.clips, params, mergeKey);
+}
+
+void Project::applyMarkers(const QString& text, MarkerList markers, int mergeKey)
+{
+    const int64_t len = length();
+    for (Marker& m : markers)
+        m.at = std::clamp<int64_t>(m.at, 0, len);
+    sortMarkers(markers);
+    if (markers == m_state.markers)
+        return;
+    EditState after = m_state;
+    after.markers = std::move(markers);
+    m_undo.push(new StateCommand(this, text, m_state, std::move(after), mergeKey));
 }
 
 void Project::setState(const EditState& s)
@@ -145,7 +168,7 @@ void Project::rebuild()
 
 // ---------------------------------------------------------------- JSON
 
-static QJsonObject paramsToJson(const ChainParams& p)
+QJsonObject chainParamsToJson(const ChainParams& p)
 {
     QJsonObject o;
     o[u"outChannels"] = p.outChannels;
@@ -195,7 +218,7 @@ static QJsonObject paramsToJson(const ChainParams& p)
     return o;
 }
 
-static ChainParams paramsFromJson(const QJsonObject& o)
+ChainParams chainParamsFromJson(const QJsonObject& o)
 {
     ChainParams p;
     const auto d = [&o](const char16_t* k, double def) { return o.value(QStringView(k)).toDouble(def); };
@@ -278,7 +301,15 @@ bool Project::save(const QString& path, QString* error)
         clips.append(o);
     }
     root[u"clips"] = clips;
-    root[u"effects"] = paramsToJson(m_state.params);
+    QJsonArray markers;
+    for (const Marker& m : m_state.markers) {
+        QJsonObject o;
+        o[u"at"] = qint64(m.at);
+        o[u"name"] = m.name;
+        markers.append(o);
+    }
+    root[u"markers"] = markers;
+    root[u"effects"] = chainParamsToJson(m_state.params);
 
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly)) {
@@ -345,7 +376,13 @@ bool Project::load(const QString& path, std::vector<FileSource>* files, QString*
         if (c.length > 0)
             m_state.clips.push_back(c);
     }
-    m_state.params = paramsFromJson(root.value(u"effects").toObject());
+    m_state.markers.clear();
+    for (const QJsonValue& v : root.value(u"markers").toArray()) {
+        const QJsonObject o = v.toObject();
+        m_state.markers.push_back({std::max<int64_t>(0, o.value(u"at").toInteger()), o.value(u"name").toString()});
+    }
+    sortMarkers(m_state.markers);
+    m_state.params = chainParamsFromJson(root.value(u"effects").toObject());
     m_sources.clear();
     m_path = QFileInfo(path).absoluteFilePath();
     return true;

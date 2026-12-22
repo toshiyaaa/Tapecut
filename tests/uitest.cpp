@@ -11,10 +11,15 @@
 #include "ui/MainWindow.h"
 #include "ui/MeterPanel.h"
 #include "ui/Hardware.h"
+#include "ui/SidePanel.h"
 #include "ui/WaveformView.h"
 
 #include <QApplication>
+#include <QLabel>
+#include <QLineEdit>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
@@ -66,6 +71,23 @@ static QString makeTone(const QString& path, int rate, int seconds)
     return w->finish() ? QString() : w->error();
 }
 
+// Screenshots go into the manual: no user name, and the app's own folder names.
+static void hideUserName(QWidget* root)
+{
+    const QString user = QDir::home().dirName();
+    const QString other = qApp->property("tc_lang").toString() == QLatin1String("ja") ? QString::fromUtf8("ユーザー名") : QStringLiteral("user");
+    const auto fix = [&](QString t) {
+        t.replace(QStringLiteral("TapecutTest"), QStringLiteral("Tapecut"));
+        t.replace(QLatin1Char('/') + user + QLatin1Char('/'), QLatin1Char('/') + other + QLatin1Char('/'));
+        t.replace(QLatin1Char('\\') + user + QLatin1Char('\\'), QLatin1Char('\\') + other + QLatin1Char('\\'));
+        return t;
+    };
+    for (QLineEdit* e : root->findChildren<QLineEdit*>())
+        e->setText(fix(e->text()));
+    for (QLabel* l : root->findChildren<QLabel*>())
+        l->setText(fix(l->text()));
+}
+
 static void shot(QWidget* w, const QString& path)
 {
     QApplication::processEvents();
@@ -109,7 +131,7 @@ int main(int argc, char* argv[])
     std::printf("step: window\n");
     MainWindow w;
     std::printf("step: show\n");
-    w.resize(1500, 920);
+    w.resize(1720, 940);
     w.show();
     QApplication::processEvents();
     std::printf("step: import\n");
@@ -134,9 +156,86 @@ int main(int argc, char* argv[])
         if (a->shortcut() == QKeySequence(QStringLiteral("Ctrl+Shift+I")))
             a->trigger();
     CHECK(w.project()->clips().front().fadeIn == 48000 * 2);
+    // Markers: named, kept on their sound through a cut before them
+    {
+        const bool ja = lang == QLatin1String("ja");
+        const auto u = [](const char* s) { return QString::fromUtf8(s); };
+        w.project()->applyMarkers(QStringLiteral("test"), {{48000 * 3, ja ? u("オープニング") : u("Opening")},
+                                                           {48000 * 14, ja ? u("質問 1") : u("Question 1")},
+                                                           {48000 * 24, ja ? u("言い直し") : u("Retake")},
+                                                           {48000 * 31, ja ? u("質問 2") : u("Question 2")}});
+        CHECK(w.project()->markers().size() == 4);
+        const int64_t m2 = w.project()->markers()[1].at;
+        v->setSelection(48000 * 5, 48000 * 6);
+        for (QAction* a : w.actions())
+            if (a->shortcut() == QKeySequence(Qt::Key_Delete))
+                a->trigger();
+        CHECK(w.project()->markers()[1].at == m2 - 48000);
+        w.project()->undoStack()->undo();
+        CHECK(w.project()->markers()[1].at == m2);
+        // Save and load keep them
+        const QString proj = QDir(dir).filePath(QStringLiteral("markers.tapecut"));
+        QString err;
+        CHECK(w.project()->save(proj, &err));
+        Project probe;
+        std::vector<Project::FileSource> files;
+        CHECK(probe.load(proj, &files, &err));
+        CHECK(probe.markers() == w.project()->markers());
+        w.side()->showMarkers();
+        w.side()->markers()->setPosition(48000 * 20);
+    }
+    // A preset: saved by file, used again
+    {
+        ChainParams p = w.project()->params();
+        p.compOn = true;
+        p.compRatio = 4;
+        QDir().mkpath(EffectsPanel::presetFolder());
+        QFile f(QDir(EffectsPanel::presetFolder()).filePath(QStringLiteral("Interview.tcpreset")));
+        CHECK(f.open(QIODevice::WriteOnly));
+        QJsonObject root;
+        root[u"app"] = QStringLiteral("Tapecut");
+        root[u"effects"] = chainParamsToJson(p);
+        f.write(QJsonDocument(root).toJson());
+        f.close();
+        CHECK(EffectsPanel::presetNames().contains(QStringLiteral("Interview")));
+        CHECK(w.effects()->loadPreset(QStringLiteral("Interview")));
+        CHECK(w.project()->params().compOn && w.project()->params().compRatio == 4);
+        w.project()->undoStack()->undo();
+        CHECK(!w.project()->params().compOn);
+    }
     v->setSelection(48000 * 20, 48000 * 26);
     v->setCursorFrame(48000 * 20);
     shot(&w, QDir(dir).filePath(QStringLiteral("main-%1.png").arg(tag)));
+    // Media explorer on the work folder
+    {
+        // A folder of recordings (generated tones), shown under a plain path
+        const QString rec = QDir(dir).filePath(QStringLiteral("rec"));
+        QDir().mkpath(rec);
+        const bool ja = lang == QLatin1String("ja");
+        const QStringList names = ja ? QStringList{QString::fromUtf8("インタビュー_01.wav"), QString::fromUtf8("インタビュー_02.wav"),
+                                                   QString::fromUtf8("会場の音.wav"), QString::fromUtf8("ジングル.wav")}
+                                     : QStringList{QStringLiteral("interview_01.wav"), QStringLiteral("interview_02.wav"),
+                                                   QStringLiteral("room tone.wav"), QStringLiteral("jingle.wav")};
+        const int rates[] = {48000, 48000, 48000, 44100};
+        const int secs[] = {95, 62, 30, 8};
+        QDir(rec).mkpath(ja ? QString::fromUtf8("素材") : QStringLiteral("extras"));
+        for (int i = 0; i < 4; ++i)
+            if (!QFileInfo::exists(QDir(rec).filePath(names[i])))
+                CHECK(makeTone(QDir(rec).filePath(names[i]), rates[i], secs[i]).isEmpty());
+        w.side()->showMedia();
+        w.side()->media()->setFolder(rec);
+        for (QLineEdit* e : w.side()->findChildren<QLineEdit*>())
+            if (e->text() == QDir::toNativeSeparators(rec))
+                e->setText(ja ? QString::fromUtf8("D:\\録音\\2026-12 インタビュー") : QStringLiteral("D:\\Recordings\\2026-12 interviews"));
+        QElapsedTimer t;
+        t.start();
+        while (t.elapsed() < 1200)
+            QApplication::processEvents(QEventLoop::AllEvents, 30);
+        shot(w.side(), QDir(dir).filePath(QStringLiteral("media-%1.png").arg(tag)));
+        w.side()->showMarkers();
+        QApplication::processEvents();
+        shot(w.side(), QDir(dir).filePath(QStringLiteral("markers-%1.png").arg(tag)));
+    }
     // Effects with their meters moving (gain reduction values as if playing)
     {
         ChainParams p = w.project()->params();
@@ -173,7 +272,7 @@ int main(int argc, char* argv[])
     }
     // Every help page exists in both languages
     for (const char* lang : {"en", "ja"})
-        for (const char* t : {"meters", "editing", "join", "channels", "noise", "gate", "eq", "comp", "limiter", "export", "start"}) {
+        for (const char* t : {"meters", "editing", "join", "markers", "media", "presets", "channels", "noise", "gate", "eq", "comp", "limiter", "export", "start"}) {
             QFile f(QStringLiteral(":/help/%1/%2.html").arg(QLatin1String(lang), QLatin1String(t)));
             CHECK(f.open(QIODevice::ReadOnly) && f.size() > 200);
         }
@@ -221,7 +320,10 @@ int main(int argc, char* argv[])
 
     // Dialogs
     {
-        NewProjectDialog d(&w, 48000, SampleFormat::Int24, 2, QStringLiteral("note"));
+        // The note shown when the first file makes the project (as in the app)
+        NewProjectDialog d(&w, 48000, SampleFormat::Int24, 2,
+                           QCoreApplication::translate("tc::MainWindow", "A project is made for “%1” (%2). The format follows the file; change it if needed.")
+                               .arg(QStringLiteral("interview.wav"), formatSummary(48000, SampleFormat::Int24, 2)));
         d.show();
         shot(&d, QDir(dir).filePath(QStringLiteral("dlg-new-%1.png").arg(tag)));
     }
@@ -240,11 +342,13 @@ int main(int argc, char* argv[])
     }
     {
         ExportDialog d(&w, *w.project(), true, QStringLiteral("tone48_edit"));
+        hideUserName(&d);
         d.show();
         shot(&d, QDir(dir).filePath(QStringLiteral("dlg-export-%1.png").arg(tag)));
     }
     {
         SettingsDialog d(&w);
+        hideUserName(&d);
         d.show();
         shot(&d, QDir(dir).filePath(QStringLiteral("dlg-settings-%1.png").arg(tag)));
     }

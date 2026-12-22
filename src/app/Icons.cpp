@@ -161,6 +161,29 @@ void draw(QPainter& p, const QString& n, const QColor& c)
         p.drawText(QRectF(4, 4, 16, 16), Qt::AlignCenter, QStringLiteral("1"));
     } else if (n == u"learn") {
         p.drawPolyline(QPolygonF({{3, 15}, {6, 11}, {8, 16}, {10, 8}, {12, 17}, {14, 10}, {16, 15}, {18, 12}, {21, 14}}));
+    } else if (n == u"marker") {
+        // A flag on a pole
+        p.drawLine(QPointF(7, 3.5), QPointF(7, 21));
+        fillPoly({{7, 4}, {18.5, 4}, {15, 8.5}, {18.5, 13}, {7, 13}});
+    } else if (n == u"folderUp") {
+        p.drawLine(QPointF(12, 19.5), QPointF(12, 5.5));
+        p.drawPolyline(QPolygonF({{6.5, 11}, {12, 5.5}, {17.5, 11}}));
+    } else if (n == u"refresh") {
+        QPainterPath path;
+        path.arcMoveTo(QRectF(5, 5, 14, 14), 60);
+        path.arcTo(QRectF(5, 5, 14, 14), 60, 280);
+        p.drawPath(path);
+        fillPoly({{12.5, 2.5}, {17.5, 6.5}, {12, 9.5}});
+    } else if (n == u"wave") {
+        p.setPen(QPen(c, 1.6, Qt::SolidLine, Qt::RoundCap));
+        const double h[] = {3, 7, 11, 6, 9, 4, 8, 5};
+        for (int i = 0; i < 8; ++i)
+            p.drawLine(QPointF(4.5 + i * 2.15, 12 - h[i] / 2.0 * 1.4), QPointF(4.5 + i * 2.15, 12 + h[i] / 2.0 * 1.4));
+    } else if (n == u"sidePanel") {
+        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2, 2);
+        p.drawLine(QPointF(14, 4.5), QPointF(14, 19.5));
+        p.drawLine(QPointF(16, 8.5), QPointF(18.5, 8.5));
+        p.drawLine(QPointF(16, 12), QPointF(18.5, 12));
     }
 }
 

@@ -58,6 +58,10 @@ foreach ($p in @(@('lame', 'COPYING'), @('lame', 'LICENSE'), @('libsamplerate', 
     Copy-Item (Join-Path "third_party\$($p[0])" $p[1]) $d
 }
 Copy-Item third_party\SOURCES.md $lic
+# --- manual (PDF; make it with scripts\build-manual.ps1 after changing the manual)
+$man = Join-Path $stage 'manual'
+New-Item -ItemType Directory -Force $man | Out-Null
+foreach ($lang in 'en', 'ja') { Copy-Item "docs\manual\Tapecut-Manual-$lang.pdf" $man }
 @"
 Tapecut $version ($Arch)
 Source: https://github.com/toshiyaaa/Tapecut/tree/v$version

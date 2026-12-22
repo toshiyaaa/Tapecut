@@ -96,6 +96,24 @@ int main(int argc, char** argv)
     const QString cache = QDir(work).filePath(QStringLiteral("cache"));
     std::printf("work: %s\n", qPrintable(work));
 
+    // ---- 0. Markers follow their sound through edits
+    {
+        const ClipList base{Clip{1, 0, 1000}, Clip{2, 0, 1000}};
+        ClipList del = base;
+        erase(del, 100, 300); // 200 frames gone before the marker
+        check(remapPosition(base, del, 500) == 300, "marker after a deleted range moves back", double(remapPosition(base, del, 500)));
+        check(remapPosition(base, del, 200) == 100, "marker inside a deleted range goes to the cut", double(remapPosition(base, del, 200)));
+        check(remapPosition(base, del, 50) == 50, "marker before a deleted range stays", double(remapPosition(base, del, 50)));
+        ClipList ins = base;
+        insert(ins, 0, ClipList{Clip{3, 0, 400}});
+        check(remapPosition(base, ins, 1500) == 1900, "marker after an insert moves on", double(remapPosition(base, ins, 1500)));
+        ClipList swap{base[1], base[0]};
+        check(remapPosition(base, swap, 1200) == 200, "marker follows a moved clip", double(remapPosition(base, swap, 1200)));
+        ClipList all = base;
+        erase(all, 900, 1200);
+        check(remapPosition(base, all, 1000) == 900, "marker on a deleted join", double(remapPosition(base, all, 1000)));
+    }
+
     // ---- 1. WAV / AIFF round trips
     for (int type = 0; type < 2; ++type) {
         for (int fmt = 0; fmt < 4; ++fmt) {

@@ -62,6 +62,64 @@ int clipAt(const ClipList& clips, int64_t t)
     return int(clips.size());
 }
 
+namespace {
+
+// Timeline position of `srcFrame` of `source` in `clips`, nearest `near`; -1 when it is not there.
+int64_t locate(const ClipList& clips, int source, int64_t srcFrame, int64_t near)
+{
+    int64_t pos = 0, best = -1;
+    for (const Clip& c : clips) {
+        if (c.source == source && srcFrame >= c.srcStart && srcFrame < c.srcStart + c.length) {
+            const int64_t p = pos + (srcFrame - c.srcStart);
+            if (best < 0 || std::llabs(p - near) < std::llabs(best - near))
+                best = p;
+        }
+        pos += c.length;
+    }
+    return best;
+}
+
+} // namespace
+
+int64_t remapPosition(const ClipList& before, const ClipList& after, int64_t t)
+{
+    if (before == after)
+        return t;
+    const int64_t lenB = totalLength(before), lenA = totalLength(after);
+    if (t <= 0)
+        return 0;
+    if (t >= lenB)
+        return lenA;
+    const int i = clipAt(before, t);
+    const int64_t start = clipStart(before, i);
+    const Clip& c = before[size_t(i)];
+    if (c.source >= 0) {
+        const int64_t p = locate(after, c.source, c.srcStart + (t - start), t);
+        if (p >= 0)
+            return p;
+    }
+    if (lenA == lenB) // replaced in place (made silent): the position stays
+        return t;
+    // The sound at t is gone: just after the last sound before it that is still there
+    // (an edit keeps the start of a clip when it removes only part of it).
+    int64_t pos = start;
+    for (int j = i; j >= 0; --j) {
+        const Clip& b = before[size_t(j)];
+        if (j < i)
+            pos -= b.length;
+        const int64_t limit = j == i ? t - start : b.length; // frames of b before t
+        if (b.source < 0 || limit <= 0 || locate(after, b.source, b.srcStart, pos) < 0)
+            continue;
+        int64_t lo = 0, hi = limit; // frame lo is there; frame hi is not (or is t)
+        while (hi - lo > 1) {
+            const int64_t m = (lo + hi) / 2;
+            (locate(after, b.source, b.srcStart + m, pos + m) >= 0 ? lo : hi) = m;
+        }
+        return locate(after, b.source, b.srcStart + lo, pos + lo) + 1;
+    }
+    return std::min(t, lenA);
+}
+
 int splitAt(ClipList& clips, int64_t t)
 {
     int64_t start = 0;

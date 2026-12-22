@@ -22,6 +22,7 @@ namespace tc {
 class EffectsPanel;
 class MeterPanel;
 class OverviewBar;
+class SidePanel;
 class WaveformView;
 
 class MainWindow : public QMainWindow {
@@ -40,6 +41,7 @@ public:
     EffectsPanel* effects() { return m_effects; }
     Player* player() { return m_player; }
     MeterPanel* meters() { return m_meters; }
+    SidePanel* side() { return m_side; }
     void pauseMeterUpdates(bool on) { on ? m_timer.stop() : m_timer.start(); } // for the screen test
 
 protected:
@@ -153,6 +155,14 @@ private:
     bool m_bypass = false;
     QList<QAction*> aBits;
     QList<QAction*> aThemes;
+
+    // Markers and the side panel (markers, media explorer)
+    SidePanel* m_side = nullptr;
+    QToolButton* m_sideBtn = nullptr;
+    QAction *aAddMarker, *aPrevMarker, *aNextMarker, *aSidePanel, *aShowMarkers, *aShowMedia;
+    void addMarker(int64_t at = -1); // -1: the cursor, or the position heard while playing
+    void goToMarker(int direction);
+    void showSide(bool on);
 };
 
 } // namespace tc

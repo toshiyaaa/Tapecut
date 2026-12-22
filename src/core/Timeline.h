@@ -50,6 +50,11 @@ void erase(ClipList& clips, int64_t a, int64_t b);
 void insert(ClipList& clips, int64_t t, const ClipList& piece);
 void mergeAdjacent(ClipList& clips);                     // joins pieces that continue each other
 
+// Where timeline position t of `before` is after an edit made it `after`: the same sound,
+// found by its source frame (the one nearest t when the sound is there more than once).
+// When the sound at t was removed, the position moves to where the removed part was.
+int64_t remapPosition(const ClipList& before, const ClipList& after, int64_t t);
+
 // What happens at the join when a range is deleted.
 enum class JoinMode { None = 0, Crossfade = 1, Fades = 2 };
 struct JoinSettings {

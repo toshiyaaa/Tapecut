@@ -10,6 +10,7 @@
 #include "EffectsPanel.h"
 #include "Hardware.h"
 #include "MeterPanel.h"
+#include "SidePanel.h"
 #include "WaveData.h"
 #include "UiHelpers.h"
 #include "WaveformView.h"
@@ -94,7 +95,10 @@ protected:
         if (m_view->hasSelection()) {
             p.fillRect(QRectF(m_view->selStart() / fpp(), 0, (m_view->selEnd() - m_view->selStart()) / fpp(), height()), c.waveSelFill);
         }
-        const QRectF win(m_view->viewStart() / fpp(), 1, m_view->visibleFrames() / fpp(), height() - 2);
+        // The view can run past the end of the program (empty space after it): keep the frame inside the bar.
+        const double x0 = std::clamp(m_view->viewStart() / fpp(), 0.0, width() - 4.0);
+        const double x1 = std::clamp((m_view->viewStart() + m_view->visibleFrames()) / fpp(), x0 + 4.0, double(width()));
+        const QRectF win(x0, 1, x1 - x0, height() - 2);
         QColor fill = c.accent;
         fill.setAlpha(35);
         p.fillRect(win, fill);
@@ -176,6 +180,9 @@ MainWindow::MainWindow()
     ml->addWidget(m_meters, 1);
     meterBox->setFixedWidth(360);
     root->addWidget(meterBox);
+    m_side = new SidePanel(m_project, central);
+    m_side->setFixedWidth(310);
+    root->addWidget(m_side);
     setCentralWidget(central);
 
     m_message = new QLabel(this);
@@ -223,6 +230,34 @@ MainWindow::MainWindow()
             m_wave->setView(v * m_wave->framesPerPixel(), m_wave->framesPerPixel());
     });
     connect(Theme::Notifier::instance(), &Theme::Notifier::changed, this, &MainWindow::retheme);
+
+    // Markers and media
+    connect(m_wave, &WaveformView::markerRenameRequested, this, [this](int i) {
+        showSide(true);
+        m_side->showMarkers();
+        m_side->markers()->renameMarker(i);
+    });
+    MarkerPanel* mp = m_side->markers();
+    connect(mp, &MarkerPanel::jumpRequested, this, [this](int64_t t) {
+        seek(t);
+        m_wave->setCursorFrame(t);
+        m_wave->scrollToFrame(t);
+    });
+    connect(mp, &MarkerPanel::playRequested, this, [this](int64_t t) {
+        m_wave->setSelection(t, t);
+        m_wave->setCursorFrame(t);
+        m_wave->scrollToFrame(t);
+        startPlay(t);
+    });
+    connect(mp, &MarkerPanel::selectRequested, this, [this](int64_t a, int64_t b) {
+        m_wave->setSelection(a, b);
+        m_wave->setCursorFrame(a);
+        m_wave->scrollToFrame(a);
+    });
+    connect(mp, &MarkerPanel::addRequested, this, [this]() { addMarker(); });
+    connect(m_side->media(), &MediaPanel::importRequested, this, [this](const QStringList& paths) { importFiles(paths); });
+    connect(m_side->media(), &MediaPanel::previewStarted, this, &MainWindow::stopPlay);
+    showSide(QSettings().value(QStringLiteral("side/visible"), true).toBool());
 
     m_timer.setInterval(33);
     connect(&m_timer, &QTimer::timeout, this, &MainWindow::tick);
@@ -379,6 +414,20 @@ void MainWindow::buildActions()
     const QStringList tabNames = {tr("Channels"), tr("Noise reduction"), tr("Gate"), tr("EQ"), tr("Compressor"), tr("Limiter / output")};
     for (int i = 0; i < tabNames.size(); ++i)
         aTabs << act(tabNames[i], QString(), QKeySequence(QStringLiteral("Alt+%1").arg(i + 1)), [this, i]() { m_effects->showTab(i); });
+
+    aAddMarker = act(tr("Add a marker"), QStringLiteral("marker"), QKeySequence(Qt::Key_K), [this]() { addMarker(); });
+    aPrevMarker = act(tr("Previous marker"), QString(), QKeySequence(Qt::Key_Comma), [this]() { goToMarker(-1); });
+    aNextMarker = act(tr("Next marker"), QString(), QKeySequence(Qt::Key_Period), [this]() { goToMarker(1); });
+    aSidePanel = act(tr("Show markers and media"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+B")), [this](bool on) { showSide(on); });
+    aSidePanel->setCheckable(true);
+    aShowMarkers = act(tr("Marker list"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+K")), [this]() {
+        showSide(true);
+        m_side->showMarkers();
+    });
+    aShowMedia = act(tr("Media explorer"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+M")), [this]() {
+        showSide(true);
+        m_side->showMedia();
+    });
 }
 
 void MainWindow::buildMenus()
@@ -427,6 +476,8 @@ void MainWindow::buildMenus()
     QMenu* ext = edit->addMenu(tr("Extend the selection"));
     for (QAction* a : {aExtLeft, aExtRight, aExtPrevCut, aExtNextCut})
         ext->addAction(a);
+    edit->addSeparator();
+    edit->addAction(aAddMarker);
 
     QMenu* view = menuBar()->addMenu(tr("&View"));
     view->addAction(aZoomIn);
@@ -443,6 +494,10 @@ void MainWindow::buildMenus()
     view->addAction(aPageRight);
     view->addSeparator();
     view->addAction(aMeterReset);
+    view->addSeparator();
+    view->addAction(aSidePanel);
+    view->addAction(aShowMarkers);
+    view->addAction(aShowMedia);
     view->addSeparator();
     QMenu* look = view->addMenu(tr("Look"));
     auto* lookGroup = new QActionGroup(this);
@@ -473,6 +528,9 @@ void MainWindow::buildMenus()
     QMenu* move = play->addMenu(tr("Move"));
     for (QAction* a : {aLeft, aRight, aLeftFine, aRightFine, aPrevCut, aNextCut})
         move->addAction(a);
+    play->addSeparator();
+    play->addAction(aPrevMarker);
+    play->addAction(aNextMarker);
 
     QMenu* ch = menuBar()->addMenu(tr("&Channels"));
     ch->addAction(aStereo);
@@ -503,14 +561,36 @@ void MainWindow::buildMenus()
     fx->addSeparator();
     fx->addAction(aLearnSel);
     fx->addAction(aLearnAuto);
+    fx->addSeparator();
+    QMenu* presets = fx->addMenu(tr("Use a preset"));
+    connect(presets, &QMenu::aboutToShow, this, [this, presets]() {
+        presets->clear();
+        const QStringList names = EffectsPanel::presetNames();
+        if (names.isEmpty())
+            presets->addAction(tr("(no presets yet)"))->setEnabled(false);
+        for (const QString& n : names)
+            connect(presets->addAction(n), &QAction::triggered, this, [this, n]() { m_effects->loadPreset(n); });
+    });
+    connect(fx->addAction(tr("Save the effect settings as a preset…")), &QAction::triggered, this, [this]() { m_effects->savePresetDialog(); });
 
     QMenu* tools = menuBar()->addMenu(tr("&Tools"));
     tools->addAction(aSettings);
 
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     help->addAction(aHelpStart);
+    connect(help->addAction(tr("User manual (PDF)")), &QAction::triggered, this, [this]() {
+        QString lang = qApp->property("tc_lang").toString();
+        if (lang != QLatin1String("ja"))
+            lang = QStringLiteral("en");
+        const QString pdf = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("manual/Tapecut-Manual-%1.pdf").arg(lang));
+        if (QFileInfo::exists(pdf))
+            QDesktopServices::openUrl(QUrl::fromLocalFile(pdf));
+        else
+            QDesktopServices::openUrl(QUrl(lang == QLatin1String("ja") ? QStringLiteral("https://apps.fhs.co.jp/tapecut/")
+                                                                       : QStringLiteral("https://apps.fhs.co.jp/tapecut/en/")));
+    });
     QMenu* how = help->addMenu(tr("How to use"));
-    for (const char* t : {"editing", "join", "meters", "channels", "noise", "gate", "eq", "comp", "limiter", "export"}) {
+    for (const char* t : {"editing", "join", "markers", "media", "meters", "channels", "noise", "gate", "eq", "comp", "limiter", "export"}) {
         const QString topic = QString::fromLatin1(t);
         connect(how->addAction(helpTitle(topic)), &QAction::triggered, this, [this, topic]() { showHelp(this, topic); });
     }
@@ -583,11 +663,16 @@ void MainWindow::buildToolbar(QWidget* host)
     m_joinMs->setEnabled(m_joinMode->currentIndex() != 0);
     lay->addWidget(new HelpButton(QStringLiteral("join"), host));
     lay->addStretch();
-    btn(aZoomIn);
-    btn(aZoomOut);
-    btn(aZoomSel);
-    btn(aZoomFit);
+    btn(aAddMarker, true);
     sep();
+    // A plain button (not a lit switch): it shows or hides the panel on the right.
+    m_sideBtn = new QToolButton(host);
+    m_sideBtn->setIcon(Icons::make(QStringLiteral("sidePanel")));
+    m_sideBtn->setIconSize(QSize(18, 18));
+    m_sideBtn->setProperty("kind", QStringLiteral("flat"));
+    m_sideBtn->setToolTip(aSidePanel->text() + QStringLiteral("  (%1)").arg(aSidePanel->shortcut().toString(QKeySequence::NativeText)));
+    connect(m_sideBtn, &QToolButton::clicked, this, [this]() { showSide(!m_side->isVisible()); });
+    lay->addWidget(m_sideBtn);
     btn(aSettings);
 }
 
@@ -619,15 +704,23 @@ void MainWindow::buildTransport(QWidget* host)
     lay->addWidget(m_selInfo, 1);
     m_format = Theme::makeLabel(QString(), "format", host);
     m_format->setToolTip(tr("Project format (sample rate · bit depth for export · channels)"));
-    // Vertical (level) zoom
-    for (QAction* a : {aTaller, aShorter, aVFit}) {
+    // Zoom: time (across) and level (up and down), side by side in one row of equal buttons
+    const auto zoomBtn = [host, lay](QAction* a) {
         auto* b = new QToolButton(host);
         b->setDefaultAction(a);
         b->setIconSize(QSize(20, 20));
+        b->setFixedSize(30, 30);
         b->setFocusPolicy(Qt::NoFocus);
         b->setToolTip(a->text() + QStringLiteral("  (%1)").arg(a->shortcut().toString(QKeySequence::NativeText)));
         lay->addWidget(b);
-    }
+    };
+    lay->addWidget(Theme::makeLabel(tr("Time"), "muted", host));
+    for (QAction* a : {aZoomIn, aZoomOut, aZoomSel, aZoomFit})
+        zoomBtn(a);
+    lay->addSpacing(10);
+    lay->addWidget(Theme::makeLabel(tr("Level"), "muted", host));
+    for (QAction* a : {aTaller, aShorter, aVFit})
+        zoomBtn(a);
     m_vzoomBtn = new QToolButton(host);
     m_vzoomBtn->setProperty("kind", QStringLiteral("vzoom"));
     m_vzoomBtn->setToolTip(tr("Vertical zoom. Click to go back to full scale (Ctrl+7)."));
@@ -708,7 +801,9 @@ void MainWindow::tick()
             m_meters->feed(m_player->analyzer()->take());
         m_effects->setGainReduction(m_player->gateReductionDb(), m_player->compReductionDb(), m_player->limReductionDb(), !m_bypass);
         updateTimes();
+        m_side->markers()->setPosition(pos);
     } else {
+        m_side->markers()->setPosition(m_wave->cursor());
         m_meters->idle();
         m_effects->setGainReduction(0, 0, 0, false);
     }
@@ -721,10 +816,12 @@ void MainWindow::retheme()
         {aNew, "newProject"}, {aOpen, "open"}, {aSave, "save"}, {aImport, "import"}, {aExport, "export"}, {aUndo, "undo"},
         {aRedo, "redo"}, {aCut, "cut"}, {aCopy, "copy"}, {aPaste, "paste"}, {aDelete, "delete"}, {aSplit, "split"},
         {aFadeIn, "fadeIn"}, {aFadeOut, "fadeOut"}, {aZoomIn, "zoomIn"}, {aZoomOut, "zoomOut"}, {aZoomFit, "zoomFit"},
-        {aZoomSel, "zoomSel"}, {aTaller, "vzoomIn"}, {aShorter, "vzoomOut"}, {aVFit, "vzoomFit"}, {aHome, "start"}, {aEnd, "end"}, {aLoop, "loop"}, {aSettings, "settings"}, {aLearnSel, "learn"},
+        {aZoomSel, "zoomSel"}, {aTaller, "vzoomIn"}, {aShorter, "vzoomOut"}, {aVFit, "vzoomFit"}, {aHome, "start"}, {aEnd, "end"}, {aLoop, "loop"}, {aSettings, "settings"}, {aLearnSel, "learn"}, {aAddMarker, "marker"},
         {aMonoMix, "mono"}};
     for (const auto& [a, n] : icons)
         a->setIcon(Icons::make(QString::fromLatin1(n)));
+    if (m_sideBtn)
+        m_sideBtn->setIcon(Icons::make(QStringLiteral("sidePanel")));
     aPlay->setIcon(Icons::make(m_player->isPlaying() ? QStringLiteral("stop") : QStringLiteral("play")));
     for (int i = 0; i < aThemes.size(); ++i)
         aThemes[i]->setChecked(int(AppSettings::theme()) == i);

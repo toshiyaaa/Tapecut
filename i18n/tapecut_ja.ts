@@ -512,6 +512,154 @@
             <source>RANGE</source>
             <translation>レンジ</translation>
         </message>
+        <message>
+            <source>Preset</source>
+            <translation>プリセット</translation>
+        </message>
+        <message>
+            <source>Choose a preset to use its effect settings. The audio is not changed; the settings apply to the whole program and can be undone (Ctrl+Z).</source>
+            <translation>プリセットを選ぶと、そのエフェクトの設定になります。音声ファイルは変わりません。設定は全体にかかり、元に戻せます（Ctrl+Z）。</translation>
+        </message>
+        <message>
+            <source>Save…</source>
+            <translation>保存…</translation>
+        </message>
+        <message>
+            <source>Keep the current effect settings as a preset</source>
+            <translation>いまのエフェクトの設定をプリセットとして保存</translation>
+        </message>
+        <message>
+            <source>Rename, delete, share presets</source>
+            <translation>プリセットの名前の変更・削除・受け渡し</translation>
+        </message>
+        <message>
+            <source>(no presets yet)</source>
+            <translation>（プリセットはまだありません）</translation>
+        </message>
+        <message>
+            <source>Choose a preset…</source>
+            <translation>プリセットを選ぶ…</translation>
+        </message>
+        <message>
+            <source>The preset “%1” could not be read.</source>
+            <translation>プリセット「%1」を読めませんでした。</translation>
+        </message>
+        <message>
+            <source>Preset “%1”</source>
+            <translation>プリセット「%1」</translation>
+        </message>
+        <message>
+            <source>Preset “%1” is in use.</source>
+            <translation>プリセット「%1」にしました。</translation>
+        </message>
+        <message>
+            <source>Noise reduction needs the noise of this recording: select a part with only noise and press “Learn from selection”.</source>
+            <translation>ノイズ除去には、この録音のノイズが必要です。ノイズだけの部分を選んで「選択範囲から学習」を押してください。</translation>
+        </message>
+        <message>
+            <source>Save preset</source>
+            <translation>プリセットの保存</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名前</translation>
+        </message>
+        <message>
+            <source>Include the learned noise (for recordings made in the same place with the same microphones)</source>
+            <translation>学習したノイズも保存する（同じ場所・同じマイクで録音するとき）</translation>
+        </message>
+        <message>
+            <source>Everything on the effect tabs is kept: channels, noise reduction, gate, EQ, compressor, master gain and limiter.</source>
+            <translation>エフェクトのタブの設定（チャンネル・ノイズ除去・ゲート・EQ・コンプレッサー・マスターゲイン・リミッター）をすべて保存します。</translation>
+        </message>
+        <message>
+            <source>Use a name without \ / : * ? " &lt; &gt; |.</source>
+            <translation>\ / : * ? " &lt; &gt; | を含まない名前にしてください。</translation>
+        </message>
+        <message>
+            <source>A preset “%1” is already there. Replace it?</source>
+            <translation>プリセット「%1」はもうあります。置き換えますか？</translation>
+        </message>
+        <message>
+            <source>The preset could not be saved: %1</source>
+            <translation>プリセットを保存できませんでした：%1</translation>
+        </message>
+        <message>
+            <source>Saved the preset “%1”.</source>
+            <translation>プリセット「%1」を保存しました。</translation>
+        </message>
+        <message>
+            <source>Rename “%1”…</source>
+            <translation>「%1」の名前を変更…</translation>
+        </message>
+        <message>
+            <source>Rename the preset…</source>
+            <translation>プリセットの名前を変更…</translation>
+        </message>
+        <message>
+            <source>Delete “%1”…</source>
+            <translation>「%1」を削除…</translation>
+        </message>
+        <message>
+            <source>Delete the preset…</source>
+            <translation>プリセットを削除…</translation>
+        </message>
+        <message>
+            <source>Save “%1” as a file…</source>
+            <translation>「%1」をファイルとして保存…</translation>
+        </message>
+        <message>
+            <source>Save the preset as a file…</source>
+            <translation>プリセットをファイルとして保存…</translation>
+        </message>
+        <message>
+            <source>Add a preset from a file…</source>
+            <translation>ファイルからプリセットを追加…</translation>
+        </message>
+        <message>
+            <source>Open the presets folder</source>
+            <translation>プリセットのフォルダーを開く</translation>
+        </message>
+        <message>
+            <source>Tapecut presets (*%1)</source>
+            <translation>Tapecut のプリセット (*%1)</translation>
+        </message>
+        <message>
+            <source>Rename preset</source>
+            <translation>プリセットの名前の変更</translation>
+        </message>
+        <message>
+            <source>New name:</source>
+            <translation>新しい名前：</translation>
+        </message>
+        <message>
+            <source>This name cannot be used, or a preset with this name is already there.</source>
+            <translation>この名前は使えないか、同じ名前のプリセットがもうあります。</translation>
+        </message>
+        <message>
+            <source>Delete preset</source>
+            <translation>プリセットの削除</translation>
+        </message>
+        <message>
+            <source>Delete the preset “%1”?</source>
+            <translation>プリセット「%1」を削除しますか？</translation>
+        </message>
+        <message>
+            <source>Save preset as a file</source>
+            <translation>プリセットをファイルとして保存</translation>
+        </message>
+        <message>
+            <source>The file could not be written.</source>
+            <translation>ファイルを書き込めませんでした。</translation>
+        </message>
+        <message>
+            <source>Add a preset from a file</source>
+            <translation>ファイルからプリセットを追加</translation>
+        </message>
+        <message>
+            <source>This is not a Tapecut preset.</source>
+            <translation>Tapecut のプリセットではありません。</translation>
+        </message>
     </context>
     <context>
         <name>tc::EqGraph</name>
@@ -698,6 +846,18 @@
         <message>
             <source>How to use: %1</source>
             <translation>使い方：%1</translation>
+        </message>
+        <message>
+            <source>Markers</source>
+            <translation>マーカー</translation>
+        </message>
+        <message>
+            <source>Media explorer</source>
+            <translation>メディアエクスプローラー</translation>
+        </message>
+        <message>
+            <source>Effect presets</source>
+            <translation>エフェクトのプリセット</translation>
         </message>
     </context>
     <context>
@@ -1542,6 +1702,336 @@ Look for it?</source>
             <source>Mouse: drag to select (it snaps to clip edges; hold Alt to stop that), Shift+click to extend, double-click a clip to select it, click the time ruler to move the playhead. Wheel: scroll; Ctrl+wheel: zoom; Shift+wheel or Alt+wheel: vertical zoom. Drag the small squares at the top corners of a clip to make its fades.</source>
             <translation>マウス：ドラッグで範囲を選択（クリップの端に吸い付きます。Alt を押すと吸い付きません）、Shift＋クリックで範囲を広げる、クリップをダブルクリックでそのクリップを選択、時間の目盛りをクリックで再生位置を移動。ホイール：スクロール、Ctrl＋ホイール：横の拡大・縮小、Shift＋ホイール（または Alt＋ホイール）：縦の拡大・縮小。クリップ上端の角にある小さな四角をドラッグするとフェードを付けられます。</translation>
         </message>
+        <message>
+            <source>Add a marker</source>
+            <translation>マーカーを追加</translation>
+        </message>
+        <message>
+            <source>Previous marker</source>
+            <translation>前のマーカー</translation>
+        </message>
+        <message>
+            <source>Next marker</source>
+            <translation>次のマーカー</translation>
+        </message>
+        <message>
+            <source>Show markers and media</source>
+            <translation>マーカーとメディアを表示</translation>
+        </message>
+        <message>
+            <source>Marker list</source>
+            <translation>マーカー一覧</translation>
+        </message>
+        <message>
+            <source>Media explorer</source>
+            <translation>メディアエクスプローラー</translation>
+        </message>
+        <message>
+            <source>Use a preset</source>
+            <translation>プリセットを使う</translation>
+        </message>
+        <message>
+            <source>(no presets yet)</source>
+            <translation>（プリセットはまだありません）</translation>
+        </message>
+        <message>
+            <source>Save the effect settings as a preset…</source>
+            <translation>エフェクトの設定をプリセットとして保存…</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>時間</translation>
+        </message>
+        <message>
+            <source>Level</source>
+            <translation>音量</translation>
+        </message>
+        <message>
+            <source>Markers</source>
+            <translation>マーカー</translation>
+        </message>
+        <message>
+            <source>Add a marker here</source>
+            <translation>ここにマーカーを追加</translation>
+        </message>
+        <message>
+            <source>Rename marker “%1”…</source>
+            <translation>マーカー「%1」の名前を変更…</translation>
+        </message>
+        <message>
+            <source>Delete marker “%1”</source>
+            <translation>マーカー「%1」を削除</translation>
+        </message>
+        <message>
+            <source>Delete marker</source>
+            <translation>マーカーの削除</translation>
+        </message>
+        <message>
+            <source>Marker %1</source>
+            <translation>マーカー %1</translation>
+        </message>
+        <message>
+            <source>Add marker</source>
+            <translation>マーカーの追加</translation>
+        </message>
+        <message>
+            <source>Added %1 at %2. Double-click its flag or the name in the list to rename it.</source>
+            <translation>%2 に「%1」を追加しました。旗か一覧の名前をダブルクリックすると名前を変えられます。</translation>
+        </message>
+        <message>
+            <source>No marker after this point</source>
+            <translation>ここより後ろにマーカーはありません</translation>
+        </message>
+        <message>
+            <source>No marker before this point</source>
+            <translation>ここより前にマーカーはありません</translation>
+        </message>
+        <message>
+            <source>User manual (PDF)</source>
+            <translation>ユーザーマニュアル（PDF）</translation>
+        </message>
+    </context>
+    <context>
+        <name>tc::MarkerPanel</name>
+        <message>
+            <source>Add</source>
+            <translation>追加</translation>
+        </message>
+        <message>
+            <source>Add a marker at the cursor or the position heard (K)</source>
+            <translation>カーソルの位置（再生中は聞こえている位置）にマーカーを追加（K）</translation>
+        </message>
+        <message>
+            <source>Rename</source>
+            <translation>名前の変更</translation>
+        </message>
+        <message>
+            <source>Change the name of the marker (F2, or double-click the name)</source>
+            <translation>マーカーの名前を変える（F2、または名前をダブルクリック）</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>削除</translation>
+        </message>
+        <message>
+            <source>Delete the chosen markers (Delete)</source>
+            <translation>選んだマーカーを削除（Delete）</translation>
+        </message>
+        <message>
+            <source>Find a marker by name</source>
+            <translation>名前でマーカーを探す</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>時間</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名前</translation>
+        </message>
+        <message>
+            <source>Click a marker to go there. Double-click the name to change it; double-click the time to play from there.</source>
+            <translation>クリックでその位置へ移ります。名前をダブルクリックで名前の変更、時刻をダブルクリックでそこから再生します。</translation>
+        </message>
+        <message>
+            <source>Rename marker</source>
+            <translation>マーカーの名前の変更</translation>
+        </message>
+        <message>
+            <source>No markers yet. Press K (or Add) while playing or at the cursor.</source>
+            <translation>マーカーはまだありません。再生中またはカーソルの位置で K（または「追加」）を押します。</translation>
+        </message>
+        <message>
+            <source>Delete marker</source>
+            <translation>マーカーの削除</translation>
+        </message>
+        <message>
+            <source>Delete markers</source>
+            <translation>マーカーの削除</translation>
+        </message>
+        <message>
+            <source>Go here</source>
+            <translation>ここへ移動</translation>
+        </message>
+        <message>
+            <source>Play from here</source>
+            <translation>ここから再生</translation>
+        </message>
+        <message>
+            <source>Select up to the next marker</source>
+            <translation>次のマーカーまで選択</translation>
+        </message>
+        <message>
+            <source>Add a marker here (K)</source>
+            <translation>マーカーを追加（K）</translation>
+        </message>
+        <message>
+            <source>Delete all markers…</source>
+            <translation>マーカーをすべて削除…</translation>
+        </message>
+        <message>
+            <source>Markers</source>
+            <translation>マーカー</translation>
+        </message>
+        <message>
+            <source>Delete all markers</source>
+            <translation>マーカーをすべて削除</translation>
+        </message>
+        <message>
+            <source>Markers: %1</source>
+            <translation>マーカー：%1 個</translation>
+        </message>
+        <message>
+            <source>Delete all markers (%1)?</source>
+            <translation>マーカーをすべて（%1 個）削除しますか？</translation>
+        </message>
+    </context>
+    <context>
+        <name>tc::MediaPanel</name>
+        <message>
+            <source>Up one folder (Backspace)</source>
+            <translation>ひとつ上のフォルダー（Backspace）</translation>
+        </message>
+        <message>
+            <source>Choose a folder…</source>
+            <translation>フォルダーを選ぶ…</translation>
+        </message>
+        <message>
+            <source>Read the folder again</source>
+            <translation>フォルダーを読み直す</translation>
+        </message>
+        <message>
+            <source>Folder shown. Type a path and press Enter to go there.</source>
+            <translation>表示しているフォルダー。パスを入力して Enter で移ります。</translation>
+        </message>
+        <message>
+            <source>Find by file name</source>
+            <translation>ファイル名で探す</translation>
+        </message>
+        <message>
+            <source>Name</source>
+            <translation>名前</translation>
+        </message>
+        <message>
+            <source>Length</source>
+            <translation>長さ</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>形式</translation>
+        </message>
+        <message>
+            <source>Double-click a file to import it, or drag it onto the waveform. Space listens to it. Files used in this project are shown in bold.</source>
+            <translation>ダブルクリックか、波形へのドラッグで取り込みます。Space で試聴します。太字はこのプロジェクトで使っているファイルです。</translation>
+        </message>
+        <message>
+            <source>Listen to the chosen file (Space in the list)</source>
+            <translation>選んだファイルを試聴（一覧で Space）</translation>
+        </message>
+        <message>
+            <source>Choose a file to listen to it</source>
+            <translation>ファイルを選ぶと試聴できます</translation>
+        </message>
+        <message>
+            <source>Import the chosen files</source>
+            <translation>選んだファイルを取り込む</translation>
+        </message>
+        <message>
+            <source>Choose a folder</source>
+            <translation>フォルダーを選ぶ</translation>
+        </message>
+        <message>
+            <source>Cannot read</source>
+            <translation>読めません</translation>
+        </message>
+        <message>
+            <source>Open</source>
+            <translation>開く</translation>
+        </message>
+        <message>
+            <source>Listen</source>
+            <translation>試聴</translation>
+        </message>
+        <message>
+            <source>Import</source>
+            <translation>取り込み</translation>
+        </message>
+        <message>
+            <source>Show in Explorer</source>
+            <translation>エクスプローラーで表示</translation>
+        </message>
+        <message>
+            <source>Rename…</source>
+            <translation>名前の変更…</translation>
+        </message>
+        <message>
+            <source>Move to the Recycle Bin…</source>
+            <translation>ごみ箱へ移動…</translation>
+        </message>
+        <message>
+            <source>This file is used in the project.</source>
+            <translation>このファイルはプロジェクトで使っています。</translation>
+        </message>
+        <message>
+            <source>Rename</source>
+            <translation>名前の変更</translation>
+        </message>
+        <message>
+            <source>New name:</source>
+            <translation>新しい名前：</translation>
+        </message>
+        <message>
+            <source>This name cannot be used, or a file with this name is already there.</source>
+            <translation>この名前は使えないか、同じ名前のファイルがもうあります。</translation>
+        </message>
+        <message>
+            <source>The name could not be changed.</source>
+            <translation>名前を変えられませんでした。</translation>
+        </message>
+        <message>
+            <source>Move to the Recycle Bin</source>
+            <translation>ごみ箱へ移動</translation>
+        </message>
+        <message>
+            <source>Move the folder “%1” and everything in it to the Recycle Bin?</source>
+            <translation>フォルダー「%1」を中身ごとごみ箱へ移しますか？</translation>
+        </message>
+        <message>
+            <source>Move “%1” to the Recycle Bin?</source>
+            <translation>「%1」をごみ箱へ移しますか？</translation>
+        </message>
+        <message>
+            <source>“%1” could not be moved to the Recycle Bin.</source>
+            <translation>「%1」をごみ箱へ移せませんでした。</translation>
+        </message>
+        <message>
+            <source>New folder…</source>
+            <translation>新しいフォルダー…</translation>
+        </message>
+        <message>
+            <source>New folder</source>
+            <translation>新しいフォルダー</translation>
+        </message>
+        <message>
+            <source>Name:</source>
+            <translation>名前：</translation>
+        </message>
+        <message>
+            <source>The folder could not be made.</source>
+            <translation>フォルダーを作れませんでした。</translation>
+        </message>
+        <message>
+            <source>Open the folder in Explorer</source>
+            <translation>フォルダーをエクスプローラーで開く</translation>
+        </message>
+        <message>
+            <source>Reading %1…</source>
+            <translation>%1 を読み込み中…</translation>
+        </message>
+        <message>
+            <source>Cannot read: %1</source>
+            <translation>読めません：%1</translation>
+        </message>
     </context>
     <context>
         <name>tc::MeterPanel</name>
@@ -1872,6 +2362,17 @@ Look for it?</source>
         </message>
     </context>
     <context>
+        <name>tc::SidePanel</name>
+        <message>
+            <source>Markers</source>
+            <translation>マーカー</translation>
+        </message>
+        <message>
+            <source>Media</source>
+            <translation>メディア</translation>
+        </message>
+    </context>
+    <context>
         <name>tc::Source</name>
         <message>
             <source>The cache file cannot be opened: %1</source>
@@ -1927,6 +2428,14 @@ Look for it?</source>
         <message>
             <source>Vertical zoom fitted to the loudest part on screen (%1 dBFS).</source>
             <translation>縦の拡大を、画面内のいちばん大きい音（%1 dBFS）に合わせました。</translation>
+        </message>
+        <message>
+            <source>Marker “%1”: drag to move it, double-click to rename it</source>
+            <translation>マーカー「%1」：ドラッグで移動、ダブルクリックで名前の変更</translation>
+        </message>
+        <message>
+            <source>Move marker</source>
+            <translation>マーカーの移動</translation>
         </message>
     </context>
 </TS>

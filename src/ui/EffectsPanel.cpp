@@ -6,6 +6,23 @@
 #include "../dsp/Chain.h"
 
 #include <QButtonGroup>
+#include <QCheckBox>
+#include <QDesktopServices>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QInputDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMenu>
+#include <QMessageBox>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <QUrl>
 #include <QComboBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -253,12 +270,274 @@ EffectsPanel::EffectsPanel(Project* project, QWidget* parent) : QWidget(parent),
     m_tabs->addTab(buildOutput(), tr("Limiter / output"));
     for (int i = 0; i < m_tabs->count(); ++i)
         m_tabs->setTabToolTip(i, QStringLiteral("Alt+%1").arg(i + 1));
+    m_tabs->setCornerWidget(buildPresetBar(), Qt::TopRightCorner);
     lay->addWidget(m_tabs);
     connect(project, &Project::changed, this, &EffectsPanel::refresh);
     refresh();
 }
 
 void EffectsPanel::showTab(int index) { m_tabs->setCurrentIndex(index); }
+
+// ---------------------------------------------------------------- presets
+
+namespace {
+
+const QString kPresetExt = QStringLiteral(".tcpreset");
+
+QString presetPath(const QString& name)
+{
+    return QDir(EffectsPanel::presetFolder()).filePath(name + kPresetExt);
+}
+
+bool validPresetName(const QString& name)
+{
+    static const QString bad = QStringLiteral("\\/:*?\"<>|");
+    if (name.trimmed().isEmpty() || name.size() > 80 || name.endsWith(QLatin1Char('.')))
+        return false;
+    for (QChar c : name)
+        if (bad.contains(c) || c.unicode() < 32)
+            return false;
+    return true;
+}
+
+bool writePreset(const QString& path, const QString& name, ChainParams p, bool withNoise, QString* error)
+{
+    if (!withNoise) {
+        p.nrProfile.clear();
+        p.nrFftSize = 0;
+    }
+    QJsonObject root;
+    root[u"app"] = QStringLiteral("Tapecut");
+    root[u"kind"] = QStringLiteral("effects preset");
+    root[u"version"] = 1;
+    root[u"name"] = name;
+    root[u"effects"] = chainParamsToJson(p);
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) {
+        *error = f.errorString();
+        return false;
+    }
+    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    if (!f.commit()) {
+        *error = f.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool readPreset(const QString& path, ChainParams* p, QString* name)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly))
+        return false;
+    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+    if (root.value(u"app").toString() != u"Tapecut" || !root.value(u"effects").isObject())
+        return false;
+    *p = chainParamsFromJson(root.value(u"effects").toObject());
+    if (name)
+        *name = root.value(u"name").toString(QFileInfo(path).completeBaseName());
+    return true;
+}
+
+} // namespace
+
+QString EffectsPanel::presetFolder()
+{
+    const QString dir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("presets"));
+    QDir().mkpath(dir);
+    return dir;
+}
+
+QStringList EffectsPanel::presetNames()
+{
+    QStringList names;
+    for (const QFileInfo& fi : QDir(presetFolder()).entryInfoList({QStringLiteral("*") + kPresetExt}, QDir::Files, QDir::Name | QDir::IgnoreCase))
+        names << fi.completeBaseName();
+    return names;
+}
+
+QWidget* EffectsPanel::buildPresetBar()
+{
+    auto* w = new QWidget(this);
+    auto* l = new QHBoxLayout(w);
+    l->setContentsMargins(4, 0, 2, 2);
+    l->setSpacing(3);
+    l->addWidget(Theme::makeLabel(tr("Preset"), "muted", w));
+    m_preset = new QComboBox(w);
+    m_preset->setMinimumWidth(170);
+    m_preset->setToolTip(tr("Choose a preset to use its effect settings. The audio is not changed; "
+                            "the settings apply to the whole program and can be undone (Ctrl+Z)."));
+    l->addWidget(m_preset);
+    auto* save = new QToolButton(w);
+    save->setText(tr("Save…"));
+    save->setToolTip(tr("Keep the current effect settings as a preset"));
+    save->setFocusPolicy(Qt::NoFocus);
+    l->addWidget(save);
+    m_presetMore = new QToolButton(w);
+    m_presetMore->setText(QStringLiteral("…"));
+    m_presetMore->setToolTip(tr("Rename, delete, share presets"));
+    m_presetMore->setFocusPolicy(Qt::NoFocus);
+    l->addWidget(m_presetMore);
+    l->addWidget(new HelpButton(QStringLiteral("presets"), w));
+    rebuildPresetList();
+    connect(m_preset, &QComboBox::activated, this, [this](int i) {
+        if (i > 0)
+            loadPreset(m_preset->itemText(i));
+    });
+    connect(save, &QToolButton::clicked, this, &EffectsPanel::savePresetDialog);
+    connect(m_presetMore, &QToolButton::clicked, this, &EffectsPanel::presetMenu);
+    return w;
+}
+
+void EffectsPanel::rebuildPresetList(const QString& select)
+{
+    const QSignalBlocker block(m_preset);
+    m_preset->clear();
+    const QStringList names = presetNames();
+    m_preset->addItem(names.isEmpty() ? tr("(no presets yet)") : tr("Choose a preset…"));
+    m_preset->addItems(names);
+    const int i = m_preset->findText(select);
+    m_preset->setCurrentIndex(i > 0 ? i : 0);
+}
+
+bool EffectsPanel::loadPreset(const QString& name)
+{
+    ChainParams p;
+    if (!readPreset(presetPath(name), &p, nullptr)) {
+        QMessageBox::warning(this, tr("Preset"), tr("The preset “%1” could not be read.").arg(name));
+        rebuildPresetList();
+        return false;
+    }
+    // A learned noise is used only when the preset has one for this sample rate; otherwise the
+    // project keeps its own.
+    const ChainParams& cur = m_project->params();
+    const int n = nrFftSizeFor(m_project->rate());
+    const bool presetNoise = p.nrFftSize == n && int(p.nrProfile.size()) == n / 2 + 1;
+    if (!presetNoise) {
+        p.nrProfile = cur.nrProfile;
+        p.nrFftSize = cur.nrFftSize;
+    }
+    m_project->applyParams(tr("Preset “%1”").arg(name), p);
+    rebuildPresetList(name);
+    QString note = tr("Preset “%1” is in use.").arg(name);
+    if (p.nrOn && p.nrProfile.empty())
+        note += QLatin1Char(' ') + tr("Noise reduction needs the noise of this recording: select a part with only noise and press “Learn from selection”.");
+    emit message(note);
+    return true;
+}
+
+void EffectsPanel::savePresetDialog()
+{
+    QDialog d(this);
+    d.setWindowTitle(tr("Save preset"));
+    auto* form = new QFormLayout(&d);
+    auto* name = new QComboBox(&d);
+    name->setEditable(true);
+    name->addItems(presetNames());
+    name->setCurrentText(m_preset->currentIndex() > 0 ? m_preset->currentText() : QString());
+    name->setMinimumWidth(280);
+    form->addRow(tr("Name"), name);
+    const ChainParams& cur = m_project->params();
+    auto* noise = new QCheckBox(tr("Include the learned noise (for recordings made in the same place with the same microphones)"), &d);
+    noise->setEnabled(!cur.nrProfile.empty());
+    form->addRow(QString(), noise);
+    auto* note = Theme::makeLabel(tr("Everything on the effect tabs is kept: channels, noise reduction, gate, EQ, compressor, master gain and limiter."),
+                                  "muted", &d);
+    note->setWordWrap(true);
+    form->addRow(note);
+    auto* box = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &d);
+    form->addRow(box);
+    connect(box, &QDialogButtonBox::accepted, &d, &QDialog::accept);
+    connect(box, &QDialogButtonBox::rejected, &d, &QDialog::reject);
+    for (;;) {
+        if (d.exec() != QDialog::Accepted)
+            return;
+        const QString n = name->currentText().trimmed();
+        if (!validPresetName(n)) {
+            QMessageBox::warning(this, tr("Save preset"), tr("Use a name without \\ / : * ? \" < > |."));
+            continue;
+        }
+        if (QFileInfo::exists(presetPath(n)) &&
+            QMessageBox::question(this, tr("Save preset"), tr("A preset “%1” is already there. Replace it?").arg(n)) != QMessageBox::Yes)
+            continue;
+        QString err;
+        if (!writePreset(presetPath(n), n, cur, noise->isChecked(), &err)) {
+            QMessageBox::warning(this, tr("Save preset"), tr("The preset could not be saved: %1").arg(err));
+            return;
+        }
+        rebuildPresetList(n);
+        emit message(tr("Saved the preset “%1”.").arg(n));
+        return;
+    }
+}
+
+void EffectsPanel::presetMenu()
+{
+    QMenu menu(this);
+    const QString current = m_preset->currentIndex() > 0 ? m_preset->currentText() : QString();
+    const bool has = !current.isEmpty();
+    QAction* ren = menu.addAction(has ? tr("Rename “%1”…").arg(current) : tr("Rename the preset…"));
+    QAction* del = menu.addAction(has ? tr("Delete “%1”…").arg(current) : tr("Delete the preset…"));
+    QAction* exp = menu.addAction(has ? tr("Save “%1” as a file…").arg(current) : tr("Save the preset as a file…"));
+    for (QAction* a : {ren, del, exp})
+        a->setEnabled(has);
+    menu.addSeparator();
+    QAction* imp = menu.addAction(tr("Add a preset from a file…"));
+    QAction* folder = menu.addAction(tr("Open the presets folder"));
+    QAction* chosen = menu.exec(m_presetMore->mapToGlobal(QPoint(0, m_presetMore->height())));
+    if (!chosen)
+        return;
+    const QString filter = tr("Tapecut presets (*%1)").arg(kPresetExt);
+    if (chosen == ren) {
+        bool ok = false;
+        const QString n = QInputDialog::getText(this, tr("Rename preset"), tr("New name:"), QLineEdit::Normal, current, &ok).trimmed();
+        if (!ok || n == current)
+            return;
+        if (!validPresetName(n) || QFileInfo::exists(presetPath(n))) {
+            QMessageBox::warning(this, tr("Rename preset"), tr("This name cannot be used, or a preset with this name is already there."));
+            return;
+        }
+        ChainParams p;
+        QString err;
+        if (readPreset(presetPath(current), &p, nullptr) && writePreset(presetPath(n), n, p, !p.nrProfile.empty(), &err))
+            QFile::remove(presetPath(current));
+        rebuildPresetList(n);
+    } else if (chosen == del) {
+        if (QMessageBox::question(this, tr("Delete preset"), tr("Delete the preset “%1”?").arg(current)) == QMessageBox::Yes)
+            QFile::remove(presetPath(current));
+        rebuildPresetList();
+    } else if (chosen == exp) {
+        const QString to = QFileDialog::getSaveFileName(this, tr("Save preset as a file"),
+                                                        QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(current + kPresetExt),
+                                                        filter);
+        if (to.isEmpty())
+            return;
+        QFile::remove(to);
+        if (!QFile::copy(presetPath(current), to))
+            QMessageBox::warning(this, tr("Preset"), tr("The file could not be written."));
+    } else if (chosen == imp) {
+        const QString from = QFileDialog::getOpenFileName(this, tr("Add a preset from a file"), QString(), filter);
+        if (from.isEmpty())
+            return;
+        ChainParams p;
+        QString n;
+        if (!readPreset(from, &p, &n)) {
+            QMessageBox::warning(this, tr("Preset"), tr("This is not a Tapecut preset."));
+            return;
+        }
+        if (!validPresetName(n))
+            n = QFileInfo(from).completeBaseName();
+        if (QFileInfo::exists(presetPath(n)) &&
+            QMessageBox::question(this, tr("Preset"), tr("A preset “%1” is already there. Replace it?").arg(n)) != QMessageBox::Yes)
+            return;
+        QString err;
+        if (!writePreset(presetPath(n), n, p, !p.nrProfile.empty(), &err))
+            QMessageBox::warning(this, tr("Preset"), tr("The preset could not be saved: %1").arg(err));
+        rebuildPresetList(n);
+    } else if (chosen == folder) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(presetFolder()));
+    }
+}
 int EffectsPanel::tabCount() const { return m_tabs->count(); }
 
 void EffectsPanel::change(const QString& text, int key, const std::function<void(ChainParams&)>& edit)

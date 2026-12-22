@@ -543,6 +543,7 @@ void WaveformView::paintEvent(QPaintEvent*)
     }
 
     drawClips(p, lanes);
+    drawMarkers(p, lanes);
 
     // Selection edges
     if (hasSelection()) {
@@ -567,6 +568,59 @@ void WaveformView::paintEvent(QPaintEvent*)
     }
 }
 
+QColor WaveformView::markerColor() { return QColor(0xE8, 0xA3, 0x3D); }
+
+int WaveformView::markerAt(int x) const
+{
+    const MarkerList& ms = m_project->markers();
+    int best = -1, bestD = 7;
+    for (int i = 0; i < int(ms.size()); ++i) {
+        const int d = std::abs(xOf(double(ms[size_t(i)].at)) - x);
+        if (d < bestD || (d == bestD && best >= 0)) {
+            best = i;
+            bestD = d;
+        }
+    }
+    return best;
+}
+
+void WaveformView::drawMarkers(QPainter& p, const QRect& lanes)
+{
+    const MarkerList& ms = m_project->markers();
+    if (ms.empty())
+        return;
+    const QColor mc = markerColor();
+    QFont f = font();
+    f.setPointSizeF(8);
+    f.setBold(true);
+    p.setFont(f);
+    const QFontMetrics fm(f);
+    for (int i = 0; i < int(ms.size()); ++i) {
+        const int x = xOf(double(ms[size_t(i)].at));
+        const int next = i + 1 < int(ms.size()) ? xOf(double(ms[size_t(i + 1)].at)) : width() + 400;
+        if (next < -10 || x > width() + 2)
+            continue;
+        p.setPen(QPen(mc, 1, Qt::DashLine));
+        p.drawLine(x, lanes.top(), x, lanes.bottom());
+        // Flag in the ruler, with the name as far as the next marker
+        p.setPen(Qt::NoPen);
+        p.setBrush(mc);
+        p.drawPolygon(QPolygon({QPoint(x, 1), QPoint(x + 9, 1), QPoint(x + 9, 11), QPoint(x, 16)}));
+        p.fillRect(QRect(x, 1, 1, kRulerH - 2), mc);
+        const int room = next - x - 14;
+        if (room > 12) {
+            const QString text = fm.elidedText(ms[size_t(i)].name, Qt::ElideRight, std::min(room, 220));
+            const QRect r(x + 11, 1, fm.horizontalAdvance(text) + 6, 14);
+            QColor bg = Theme::colors().ruler;
+            bg.setAlpha(225);
+            p.fillRect(r, bg);
+            p.setPen(mc);
+            p.drawText(r.adjusted(2, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, text);
+        }
+    }
+    p.setBrush(Qt::NoBrush);
+}
+
 // ---------------------------------------------------------------- mouse
 
 void WaveformView::mousePressEvent(QMouseEvent* e)
@@ -576,6 +630,16 @@ void WaveformView::mousePressEvent(QMouseEvent* e)
     if (e->button() != Qt::LeftButton)
         return;
     const int64_t t = std::min(frameAt(e->pos().x()), m_project->length());
+    if (e->pos().y() < kRulerH && markerAt(e->pos().x()) >= 0) {
+        m_dragMarker = markerAt(e->pos().x());
+        m_dragMarkers = m_project->markers();
+        m_drag = Drag::Marker;
+        ++m_mergeKey;
+        const int64_t at = m_dragMarkers[size_t(m_dragMarker)].at;
+        setCursorFrame(at);
+        emit seekRequested(at);
+        return;
+    }
     if (e->pos().y() < kRulerH) {
         m_drag = Drag::Ruler;
         setCursorFrame(t);
@@ -614,8 +678,20 @@ void WaveformView::mouseMoveEvent(QMouseEvent* e)
             setCursor(Qt::SizeHorCursor);
             emit message(h.fadeIn ? tr("Drag to change the fade-in") : tr("Drag to change the fade-out"));
         } else {
-            setCursor(e->pos().y() < kRulerH ? Qt::PointingHandCursor : Qt::IBeamCursor);
+            const int mk = e->pos().y() < kRulerH ? markerAt(e->pos().x()) : -1;
+            setCursor(mk >= 0 ? Qt::SizeHorCursor : e->pos().y() < kRulerH ? Qt::PointingHandCursor : Qt::IBeamCursor);
+            if (mk >= 0)
+                emit message(tr("Marker “%1”: drag to move it, double-click to rename it").arg(m_project->markers()[size_t(mk)].name));
         }
+        return;
+    }
+    case Drag::Marker: {
+        if ((e->pos() - m_pressPos).manhattanLength() < 3)
+            return;
+        MarkerList ms = m_dragMarkers;
+        ms[size_t(m_dragMarker)].at = snap(t, e->pos().x());
+        m_project->applyMarkers(tr("Move marker"), ms, m_mergeKey);
+        setCursorFrame(ms[size_t(m_dragMarker)].at);
         return;
     }
     case Drag::Ruler:
@@ -669,8 +745,12 @@ void WaveformView::mouseReleaseEvent(QMouseEvent* e)
 
 void WaveformView::mouseDoubleClickEvent(QMouseEvent* e)
 {
-    if (e->pos().y() < kRulerH)
+    if (e->pos().y() < kRulerH) {
+        const int mk = markerAt(e->pos().x());
+        if (mk >= 0)
+            emit markerRenameRequested(mk);
         return;
+    }
     const int64_t t = frameAt(e->pos().x());
     const ClipList& clips = m_project->clips();
     const int i = clipAt(clips, t);

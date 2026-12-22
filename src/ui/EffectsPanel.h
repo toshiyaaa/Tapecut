@@ -31,6 +31,12 @@ public:
     void showTab(int index);
     int tabCount() const;
 
+    // Presets: the effect settings kept under a name, to use them again with other recordings.
+    static QString presetFolder();
+    static QStringList presetNames();
+    bool loadPreset(const QString& name);
+    void savePresetDialog();
+
 signals:
     void learnNoiseRequested(bool fromSelection); // the main window knows the selection
     void message(const QString& text);
@@ -43,6 +49,9 @@ private:
     QWidget* buildComp();
     QWidget* buildOutput();
     void refresh(); // from the project (undo, load)
+    QWidget* buildPresetBar();
+    void rebuildPresetList(const QString& select = QString());
+    void presetMenu();
     void change(const QString& text, int key, const std::function<void(ChainParams&)>& edit);
     Knob* knob(QWidget* parent, const QString& label, double min, double max, double def, Knob::Scale scale, int decimals,
                const QString& unit, const QString& undoText, int key, double ChainParams::*member);
@@ -50,6 +59,8 @@ private:
 
     Project* m_project;
     QTabWidget* m_tabs;
+    QComboBox* m_preset = nullptr;
+    QToolButton* m_presetMore = nullptr;
     bool m_refreshing = false;
     std::vector<std::function<void()>> m_refreshers;
 

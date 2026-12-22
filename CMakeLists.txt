@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tapecut VERSION 1.0.0 LANGUAGES C CXX)
+project(Tapecut VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,7 @@ set(TAPECUT_UI
     src/ui/Hardware.cpp src/ui/Hardware.h
     src/ui/MeterPanel.cpp src/ui/MeterPanel.h
     src/ui/EffectsPanel.cpp src/ui/EffectsPanel.h
+    src/ui/SidePanel.cpp src/ui/SidePanel.h
     src/ui/Dialogs.cpp src/ui/Dialogs.h
     src/ui/UiHelpers.h
     src/ui/MainWindow.cpp src/ui/MainWindowActions.cpp src/ui/MainWindow.h

@@ -10,6 +10,7 @@
 #include "Dialogs.h"
 #include "EffectsPanel.h"
 #include "Hardware.h"
+#include "SidePanel.h"
 #include "UiHelpers.h"
 #include "WaveformView.h"
 
@@ -434,7 +435,8 @@ void MainWindow::showShortcuts()
         {tr("Moving"), {aHome, aEnd, aLeft, aRight, aLeftFine, aRightFine, aPrevCut, aNextCut, aSelStart, aSelEnd, aPageLeft, aPageRight}},
         {tr("Selecting"), {aInPoint, aOutPoint, aExtLeft, aExtRight, aExtPrevCut, aExtNextCut, aSelToStart, aSelToEnd, aSelAll, aSelNone}},
         {tr("Editing"), {aCut, aCopy, aPaste, aDelete, aDuplicate, aSilence, aTrim, aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aUndo, aRedo}},
-        {tr("View and meters"), {aZoomIn, aZoomOut, aZoomSel, aZoomFit, aTaller, aShorter, aVFit, aVReset, aMeterReset}},
+        {tr("Markers"), {aAddMarker, aPrevMarker, aNextMarker, aShowMarkers}},
+        {tr("View and meters"), {aZoomIn, aZoomOut, aZoomSel, aZoomFit, aTaller, aShorter, aVFit, aVReset, aMeterReset, aSidePanel, aShowMedia}},
         {tr("Channels and effects"), aTabs + QList<QAction*>{aToggleMono}},
         {tr("Files"), {aNew, aOpen, aSave, aSaveAs, aImport, aExport, aSettings, aHelpStart, aShortcuts}},
     };
@@ -777,6 +779,7 @@ void MainWindow::startPlay(int64_t from)
     const bool sel = m_wave->hasSelection();
     const bool loop = aLoop->isChecked() && sel;
     const int64_t stopAt = sel && !loop && from < m_wave->selEnd() ? m_wave->selEnd() : -1;
+    m_side->media()->stopPreview();
     m_player->setDevice(AppSettings::outputDevice());
     m_player->setPlan(m_project->plan());
     m_player->setParams(playerParams());
@@ -827,6 +830,7 @@ void MainWindow::playAroundCursor()
     const int64_t t = m_wave->cursor();
     const int64_t pre = 2 * int64_t(m_project->rate());
     const int64_t from = std::max<int64_t>(0, t - pre), to = std::min(len, t + pre);
+    m_side->media()->stopPreview();
     m_player->setDevice(AppSettings::outputDevice());
     m_player->setPlan(m_project->plan());
     m_player->setParams(playerParams());
@@ -988,7 +992,87 @@ void MainWindow::contextMenu(const QPoint& pos, int64_t t)
         shapeMenu(tr("Fade-in curve of this clip"), true);
         shapeMenu(tr("Fade-out curve of this clip"), false);
     }
+    menu.addSeparator();
+    connect(menu.addAction(Icons::make(QStringLiteral("marker")), tr("Add a marker here")), &QAction::triggered, this, [this, t]() {
+        addMarker(t);
+    });
+    const int mk = m_wave->markerAt(m_wave->mapFromGlobal(pos).x());
+    if (mk >= 0) {
+        const QString name = m_project->markers()[size_t(mk)].name;
+        connect(menu.addAction(tr("Rename marker “%1”…").arg(name)), &QAction::triggered, this, [this, mk]() {
+            showSide(true);
+            m_side->showMarkers();
+            m_side->markers()->renameMarker(mk);
+        });
+        connect(menu.addAction(tr("Delete marker “%1”").arg(name)), &QAction::triggered, this, [this, mk]() {
+            MarkerList ms = m_project->markers();
+            if (mk < int(ms.size())) {
+                ms.erase(ms.begin() + mk);
+                m_project->applyMarkers(tr("Delete marker"), ms);
+            }
+        });
+    }
     menu.exec(pos);
+}
+
+// ---------------------------------------------------------------- markers
+
+void MainWindow::addMarker(int64_t at)
+{
+    if (m_project->length() == 0)
+        return;
+    const int64_t t = std::clamp<int64_t>(at >= 0 ? at : here(), 0, m_project->length());
+    MarkerList ms = m_project->markers();
+    for (const Marker& m : ms)
+        if (m.at == t)
+            return;
+    // "Marker N": the next number not in use
+    int n = 1;
+    for (bool taken = true; taken; ++n) {
+        taken = false;
+        for (const Marker& m : ms)
+            taken = taken || m.name == tr("Marker %1").arg(n);
+        if (!taken)
+            break;
+    }
+    const QString name = tr("Marker %1").arg(n);
+    ms.push_back({t, name});
+    m_project->applyMarkers(tr("Add marker"), ms);
+    m_message->setText(tr("Added %1 at %2. Double-click its flag or the name in the list to rename it.").arg(name, timeText(t, m_project->rate())));
+}
+
+void MainWindow::goToMarker(int direction)
+{
+    const MarkerList& ms = m_project->markers();
+    const int64_t now = here();
+    // While playing, "previous" from just after a marker goes to the one before it (as on a CD player).
+    const int64_t slack = m_player->isPlaying() ? int64_t(0.5 * m_project->rate()) : 0;
+    int64_t target = -1;
+    if (direction > 0) {
+        for (const Marker& m : ms)
+            if (m.at > now) {
+                target = m.at;
+                break;
+            }
+    } else {
+        for (auto it = ms.rbegin(); it != ms.rend(); ++it)
+            if (it->at < now - slack) {
+                target = it->at;
+                break;
+            }
+    }
+    if (target < 0) {
+        m_message->setText(direction > 0 ? tr("No marker after this point") : tr("No marker before this point"));
+        return;
+    }
+    moveTo(target, false);
+}
+
+void MainWindow::showSide(bool on)
+{
+    m_side->setVisible(on);
+    aSidePanel->setChecked(on);
+    QSettings().setValue(QStringLiteral("side/visible"), on);
 }
 
 // ---------------------------------------------------------------- window
