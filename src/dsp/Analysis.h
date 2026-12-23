@@ -66,12 +66,11 @@ std::vector<float> learnNoiseProfile(const RenderPlan& plan, const ChainParams& 
                                      int64_t a, int64_t b, std::atomic<bool>* cancel = nullptr);
 
 // Levels of a range before the effects, after the channel stage (1CH / 2CH): for normalizing
-// to an average level and for the DC offset.
+// to an average level.
 struct RangeLevels {
     double lufs = -200;   // integrated loudness (ITU-R BS.1770, gated)
     double rmsDb = -200;  // RMS of all samples, dBFS
     double peakDb = -200; // sample peak, dBFS
-    double dc[2] = {0, 0}; // mean of L and R (linear), before the channel stage
     int channels = 2;
 };
 RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int rate, int64_t a, int64_t b,

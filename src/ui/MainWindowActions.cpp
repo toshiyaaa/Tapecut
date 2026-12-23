@@ -186,7 +186,7 @@ bool MainWindow::openProject(const QString& path)
         QMessageBox::warning(this, tr("Open project"),
                              tr("Some audio files could not be loaded. Their clips are shown in red and play as silence.\n\n%1").arg(errors.join(QLatin1Char('\n'))));
     m_message->setText(m_project->repairsDropped()
-                           ? tr("Opened %1. An audio file has changed since, so its click removal was left out.").arg(QFileInfo(path).fileName())
+                           ? tr("Opened %1. An audio file has changed since, so its waveform repairs were left out.").arg(QFileInfo(path).fileName())
                            : tr("Opened %1").arg(QFileInfo(path).fileName()));
     return true;
 }
@@ -455,7 +455,7 @@ void MainWindow::showShortcuts()
         {tr("Moving"), {aHome, aEnd, aLeft, aRight, aLeftFine, aRightFine, aPrevCut, aNextCut, aSelStart, aSelEnd, aPageLeft, aPageRight}},
         {tr("Selecting"), {aInPoint, aOutPoint, aExtLeft, aExtRight, aExtPrevCut, aExtNextCut, aSelToStart, aSelToEnd, aSelAll, aSelNone}},
         {tr("Editing"), {aCut, aCopy, aPaste, aDelete, aDuplicate, aSilence, aTrim, aSplit, aUndo, aRedo}},
-        {tr("Processing"), {aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aDeclick}},
+        {tr("Processing"), {aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aRemoveDc, aDeclick}},
         {tr("Markers"), {aAddMarker, aPrevMarker, aNextMarker, aShowMarkers}},
         {tr("View and meters"), {aZoomIn, aZoomOut, aZoomSel, aZoomFit, aTaller, aShorter, aVFit, aVReset, aMeterReset, aSidePanel, aShowMedia}},
         {tr("Channels and effects"), aTabs + QList<QAction*>{aToggleMono}},
@@ -818,29 +818,36 @@ bool MainWindow::normalizeAverageTo(bool lufs, double target, bool limiter)
     return true;
 }
 
-void MainWindow::measureDc()
+void MainWindow::removeDc()
 {
     const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
     const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
-    if (b <= a)
+    if (m_player->isPlaying())
+        stopPlay();
+    // Whole recordings: an offset taken off only a part would step (click) at its ends
+    SourceMap used;
+    for (const auto& it : m_project->plan()->items())
+        if (it.src && std::max(a, it.start - it.pre) < std::min(b, it.start + it.length + it.post))
+            used[it.sourceId] = it.src;
+    if (used.empty())
         return;
-    RangeLevels lv;
-    const RenderPlanPtr plan = m_project->plan();
-    const ChainParams params = m_project->params();
+    double offset[2] = {0, 0};
+    int n = 0;
+    RepairsPtr r;
     if (!runBusy(tr("Measuring the DC offset…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
-            lv = measureRange(*plan, params, m_project->rate(), a, b, &pr, &c);
+            r = removeDcOffset(m_project->repairs(), used, offset, &n, &pr, &c);
         }))
         return;
-    const auto pct = [](double v) { return QString::number(v * 100.0, 'f', 3) + QStringLiteral(" %"); };
-    const double worst = std::max(std::abs(lv.dc[0]), std::abs(lv.dc[1]));
-    QString text = tr("Offset: L %1 · R %2").arg(pct(lv.dc[0]), pct(lv.dc[1]));
-    if (worst < 0.0005)
-        text += QStringLiteral("\n") + tr("Almost none: no need for the notch.");
-    else
-        text += QStringLiteral("\n") + tr("There is an offset: turn on the DC notch.");
-    m_effects->setDcState(text);
-    m_effects->showTab(0);
-    m_message->setText(text.section(QLatin1Char('\n'), 0, 0));
+    if (n == 0) {
+        const bool before = std::any_of(used.begin(), used.end(), [this](const auto& s) {
+            return m_project->repairs() && m_project->repairs()->count(s.first) && m_project->repairs()->at(s.first)->hasDc();
+        });
+        m_message->setText(before ? tr("The DC offset has been removed already.") : tr("There is no DC offset: nothing was changed."));
+        return;
+    }
+    m_project->applyRepairs(tr("Remove DC offset"), r);
+    const auto pct = [](double v) { return QString::number(v * 100.0, 'f', 2) + QStringLiteral(" %"); };
+    m_message->setText(tr("DC offset removed (L %1 · R %2). The audio file itself is not changed.").arg(pct(offset[0]), pct(offset[1])));
 }
 
 std::vector<Click> MainWindow::scanClicks()
@@ -849,8 +856,11 @@ std::vector<Click> MainWindow::scanClicks()
     const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
     std::vector<Click> clicks;
     const RenderPlanPtr plan = m_project->plan();
-    if (b > a && !runBusy(tr("Looking for clicks…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
+    if (b > a && !runBusy(tr("Looking for momentary peaks…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
             clicks = findClicks(*plan, m_project->rate(), a, b, &pr, &c);
+            const auto hits = findHits(*plan, m_project->rate(), a, b, clicks, nullptr, &c);
+            clicks.insert(clicks.end(), hits.begin(), hits.end());
+            std::stable_sort(clicks.begin(), clicks.end(), [](const Click& x, const Click& y) { return x.at < y.at; });
         }))
         clicks.clear();
     return clicks;
@@ -860,20 +870,20 @@ int MainWindow::applyClicks(const std::vector<Click>& clicks)
 {
     if (clicks.empty())
         return 0;
-    std::map<int, std::vector<RepairPatch>> patches;
-    for (const Click& c : clicks)
-        patches[c.source].push_back(c.patch);
-    m_project->applyRepairs(tr("Remove clicks"), addRepairs(m_project->repairs(), m_project->sources(), patches));
-    const int n = int(groupClicks(clicks, m_project->rate()).size());
-    m_message->setText(tr("Clicks removed: %1. The audio file itself is not changed.").arg(n));
+    m_project->applyRepairs(tr("Momentary peak reduction"), addRepairs(m_project->repairs(), m_project->sources(), patchesFor(clicks)));
+    const int n = int(wantedPlaces(clicks, {10, true, true, kClickMaxMs}, m_project->rate()).size());
+    m_message->setText(tr("Momentary peaks reduced: %1. The audio file itself is not changed.").arg(n));
     return n;
 }
 
-int MainWindow::declickWith(int sensitivity, double maxMs)
+int MainWindow::declickWith(const PeakChoice& choice)
 {
-    std::vector<Click> clicks = scanClicks();
-    std::erase_if(clicks, [&](const Click& c) { return !clickWanted(c, sensitivity, maxMs, m_project->rate()); });
-    return applyClicks(clicks);
+    const std::vector<Click> clicks = scanClicks();
+    std::vector<Click> chosen;
+    for (const auto& g : wantedPlaces(clicks, choice, m_project->rate()))
+        for (size_t i : g)
+            chosen.push_back(clicks[i]);
+    return applyClicks(chosen);
 }
 
 void MainWindow::declick()
@@ -884,14 +894,14 @@ void MainWindow::declick()
         stopPlay();
     const std::vector<Click> clicks = scanClicks();
     if (clicks.empty()) {
-        m_message->setText(tr("No clicks were found."));
+        m_message->setText(tr("No momentary peaks were found."));
         return;
     }
     const double start = m_wave->viewStart(), fpp = m_wave->framesPerPixel();
     DeclickDialog d(clicks, m_project->rate(), this);
     connect(&d, &DeclickDialog::marksChanged, m_wave, [this](const std::vector<int64_t>& at) { m_wave->setClickMarks(at); });
-    connect(&d, &DeclickDialog::showRequested, m_wave, [this](qint64 at) {
-        const double f = m_project->rate() * 0.06 / std::max(1, m_wave->width()); // 60 ms across the screen
+    connect(&d, &DeclickDialog::showRequested, m_wave, [this](qint64 at, double ms) {
+        const double f = m_project->rate() * ms * 0.001 / std::max(1, m_wave->width());
         m_wave->setView(double(at) - f * m_wave->width() / 2.0, f);
     });
     m_wave->setClickMarks(d.marks());
@@ -916,9 +926,12 @@ void MainWindow::removeClickRepairs()
             ranges[it.sourceId].push_back({it.srcStart + from - it.start, it.srcStart + to - it.start});
     }
     int64_t n = 0;
-    const RepairsPtr r = removeRepairs(m_project->repairs(), m_project->sources(), ranges, &n);
-    if (n == 0) {
-        m_message->setText(tr("There is no removed click here."));
+    int dc = 0;
+    RepairsPtr r = removeRepairs(m_project->repairs(), m_project->sources(), ranges, &n);
+    if (!m_wave->hasSelection()) // the offset belongs to whole recordings
+        r = restoreDcOffset(r, m_project->sources(), &dc);
+    if (n == 0 && dc == 0) {
+        m_message->setText(tr("There is no reduced peak in this range. To bring back a DC offset, clear the selection first."));
         return;
     }
     m_project->applyRepairs(tr("Bring back the original waveform"), r);
@@ -1008,7 +1021,7 @@ ChainParamsPtr MainWindow::playerParams() const
         return m_project->paramsPtr();
     // Only the channel stage stays (1CH / 2CH, polarity): what was recorded, as it will be laid out.
     auto p = std::make_shared<ChainParams>(m_project->params());
-    p->dcOn = p->nrOn = p->gateOn = p->eqOn = p->deOn = p->compOn = p->limOn = p->drOn = false;
+    p->nrOn = p->gateOn = p->eqOn = p->deOn = p->compOn = p->limOn = p->drOn = false;
     p->masterGainDb = 0;
     return p;
 }
@@ -1163,7 +1176,7 @@ void MainWindow::contextMenu(const QPoint& pos, int64_t t)
     for (QAction* a : {aCut, aCopy, aPaste, aDelete, aSilence, aTrim})
         menu.addAction(a);
     menu.addSeparator();
-    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aNoFades, aGain, aNormalize, aNormalizeAvg, aDeclick})
+    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aNoFades, aGain, aNormalize, aNormalizeAvg, aRemoveDc, aDeclick})
         menu.addAction(a);
     const ClipList& clips = m_project->clips();
     const int i = clipAt(clips, t);

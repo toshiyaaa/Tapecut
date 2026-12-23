@@ -28,6 +28,7 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QLocale>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTimer>
 #include <QTranslator>
@@ -64,10 +65,12 @@ static QString makeTone(const QString& path, int rate, int seconds)
         for (int i = 0; i < rate; ++i) {
             const double t = double(t0 + i) / rate;
             // speech-like bursts over a little hiss, quiet first second
-            const double env = t < 1.0 ? 0.0 : 0.5 + 0.5 * std::sin(t * 2.1) * std::sin(t * 0.7);
+            double env = t < 1.0 ? 0.0 : 0.5 + 0.5 * std::sin(t * 2.1) * std::sin(t * 0.7);
+            for (double at : {7.1, 15.7, 33.9}) // quieter around the knocks
+                env *= 1.0 - 0.75 * std::clamp((2.1 - std::abs(t - at)) * 5.0, 0.0, 1.0);
             seed = seed * 1664525u + 1013904223u;
             const double noise = (double(seed >> 9) / double(1 << 23) - 0.5) * 0.01;
-            // three short knocks (real sounds: click removal leaves them alone)
+            // three short knocks
             double knock = 0;
             for (double at : {7.1, 15.7, 33.9})
                 if (t >= at && t < at + 0.006)
@@ -93,7 +96,7 @@ static void hideUserName(QWidget* root)
     const QString user = QDir::home().dirName();
     const QString other = qApp->property("tc_lang").toString() == QLatin1String("ja") ? QString::fromUtf8("ユーザー名") : QStringLiteral("user");
     const auto fix = [&](QString t) {
-        t.replace(QStringLiteral("TapecutTest"), QStringLiteral("Tapecut"));
+        t.replace(QRegularExpression(QStringLiteral("TapecutTest[-a-z]*")), QStringLiteral("Tapecut"));
         t.replace(QLatin1Char('/') + user + QLatin1Char('/'), QLatin1Char('/') + other + QLatin1Char('/'));
         t.replace(QLatin1Char('\\') + user + QLatin1Char('\\'), QLatin1Char('\\') + other + QLatin1Char('\\'));
         return t;
@@ -116,8 +119,10 @@ int main(int argc, char* argv[])
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("TapecutTest"));
-    QApplication::setOrganizationName(QStringLiteral("TapecutTest"));
+    // Settings and presets of its own, so that several can run at the same time
+    const QString testName = QStringLiteral("TapecutTest-%1-%2").arg(argc > 2 ? QString::fromLatin1(argv[2]) : QStringLiteral("x"), argc > 3 ? QString::fromLatin1(argv[3]) : QStringLiteral("x"));
+    QApplication::setApplicationName(testName);
+    QApplication::setOrganizationName(testName);
     if (argc < 2) {
         std::printf("usage: tapecut_uitest <work dir> [en|ja] [dark|light]\n");
         return 2;
@@ -139,7 +144,7 @@ int main(int argc, char* argv[])
 
     std::printf("step: tone\n");
     const QString wav = QDir(dir).filePath(QStringLiteral("tone48c.wav"));
-    if (!QFileInfo::exists(wav)) {
+    { // always made anew: an older one may hold another sound
         const QString e = makeTone(wav, 48000, 40);
         CHECK(e.isEmpty());
     }
@@ -222,13 +227,13 @@ int main(int argc, char* argv[])
     // New effects are saved with the project and in presets
     {
         ChainParams p = w.project()->params();
-        p.dcOn = p.deOn = p.drOn = true;
+        p.deOn = p.drOn = true;
         p.deFreqHz = 7000;
         p.drThresholdDb = -90;
         p.deListen = true;
         const QJsonObject o = chainParamsToJson(p);
         const ChainParams back = chainParamsFromJson(o);
-        CHECK(back.dcOn && back.deOn && back.drOn && back.deFreqHz == 7000 && back.drThresholdDb == -90);
+        CHECK(back.deOn && back.drOn && back.deFreqHz == 7000 && back.drThresholdDb == -90);
         CHECK(!back.deListen); // LISTEN is only for setting up
     }
     // Normalize (average): the selection becomes -20 LUFS, one undo step
@@ -245,7 +250,7 @@ int main(int argc, char* argv[])
         w.project()->undoStack()->undo();
         CHECK(w.project()->clips() == keep && !w.project()->params().limOn);
     }
-    // Click removal: the four clicks of the test tone go, the knocks stay; undo, save and load
+    // Momentary peaks: the four clicks and three knocks of the test tone go; undo, save and load
     {
         v->setSelection(0, 0);
         const auto topOf = [&](double from, double to) {
@@ -256,29 +261,39 @@ int main(int argc, char* argv[])
             for (float x : L) t = std::max(t, std::abs(x));
             return t;
         };
-        const auto clicks = findClicks(*w.project()->plan(), 48000, 0, w.project()->length());
+        auto clicks = findClicks(*w.project()->plan(), 48000, 0, w.project()->length());
+        const auto hits = findHits(*w.project()->plan(), 48000, 0, w.project()->length(), clicks);
+        clicks.insert(clicks.end(), hits.begin(), hits.end());
+        std::stable_sort(clicks.begin(), clicks.end(), [](const Click& x, const Click& y) { return x.at < y.at; });
         for (const Click& c : clicks)
-            std::printf("  click %.3f s ch%d score %.1f\n", double(c.at) / 48000, c.patch.channel, c.scoreDb);
+            std::printf("  %s %.3f s ch%d score %.1f\n", c.kind == Click::Kind::Hit ? "hit" : "click", double(c.at) / 48000, c.patch.channel, c.scoreDb);
         const float topBefore = topOf(20.9, 21.1); // 23.0 s in the file, after a 2 s cut
         CHECK(topBefore > 0.8f);
         {
             QSettings().remove(QStringLiteral("declick"));
             DeclickDialog d(clicks, 48000, &w);
-            CHECK(d.placeCount() == 4 && d.marks().size() == 4);
+            CHECK(d.placeCount() == 7 && d.marks().size() == 7);
             v->setClickMarks(d.marks());
-            CHECK(v->clickMarkCount() == 4);
+            CHECK(v->clickMarkCount() == 7);
             d.show();
             shot(&d, QDir(dir).filePath(QStringLiteral("dlg-declick-%1.png").arg(tag)));
             const double start = v->viewStart(), fpp = v->framesPerPixel();
             v->setView(21.0 * 48000 - 1500, 3000.0 / v->width());
             shot(v, QDir(dir).filePath(QStringLiteral("click-before-%1.png").arg(tag)));
             v->setClickMarks({});
-            CHECK(w.declickWith(5, 5.0) == 4);
+            CHECK(w.declickWith({5, true, false, 5.0}) == 4);
+            w.project()->undoStack()->undo();
+            CHECK(w.declickWith() == 7);
             shot(v, QDir(dir).filePath(QStringLiteral("click-after-%1.png").arg(tag)));
+            v->setView(7.0 * 48000, 0.2 * 48000 / v->width());
+            shot(v, QDir(dir).filePath(QStringLiteral("hit-after-%1.png").arg(tag)));
+            w.project()->undoStack()->undo();
+            shot(v, QDir(dir).filePath(QStringLiteral("hit-before-%1.png").arg(tag)));
+            w.project()->undoStack()->redo();
             v->setView(start, fpp);
         }
         CHECK(topOf(20.9, 21.1) < 0.65f);
-        CHECK(w.declickWith(5, 5.0) == 0); // nothing left
+        CHECK(w.declickWith() == 0); // nothing left
         const QString proj = QDir(dir).filePath(QStringLiteral("clicks.tapecut"));
         QString err;
         CHECK(w.project()->save(proj, &err));
@@ -296,6 +311,54 @@ int main(int argc, char* argv[])
         CHECK(topOf(20.9, 21.1) == topBefore);
         CHECK(!w.project()->repairs());
     }
+    // DC offset: saved with the project; the notch effect of older projects becomes this
+    {
+        const QString offsetWav = QDir(dir).filePath(QStringLiteral("offset.wav")), proj = QDir(dir).filePath(QStringLiteral("offset.tapecut"));
+        QString err;
+        WriteFormat f;
+        f.type = FileType::Wav;
+        f.sampleRate = 48000;
+        f.channels = 2;
+        f.sampleFormat = SampleFormat::Float32;
+        auto out = createWriter(offsetWav, f, &err);
+        std::vector<float> x(48000 * 2 * 4);
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = float(0.2 * std::sin(2 * M_PI * 440 * double(i / 2) / 48000) + (i % 2 ? -0.03 : 0.02));
+        CHECK(out && out->write(x.data(), 48000 * 4) && out->finish());
+        const auto src = loadSource(offsetWav, 48000, QDir(dir).filePath(QStringLiteral("cache")), {}, &err);
+        CHECK(src != nullptr);
+        const auto offsetOf = [](const Project& p, int c) {
+            std::vector<float> L(48000), R(48000);
+            p.plan()->render(48000, 48000, L.data(), R.data());
+            double t = 0;
+            for (float v : c ? R : L) t += v;
+            return t / 48000;
+        };
+        Project p;
+        const int id = p.addSource(src);
+        p.replaceSources(p.sources());
+        p.applyClips(QStringLiteral("test"), ClipList{Clip{id, 0, src->frames}});
+        CHECK(std::abs(offsetOf(p, 0) - 0.02) < 1e-4);
+        CHECK(p.save(proj, &err));
+        QFile file(proj); // as 1.3.0 saved it with the notch on
+        CHECK(file.open(QIODevice::ReadOnly));
+        QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+        file.close();
+        QJsonObject fx = root.value(QStringLiteral("effects")).toObject();
+        fx[QStringLiteral("dcOn")] = true;
+        root[QStringLiteral("effects")] = fx;
+        CHECK(file.open(QIODevice::WriteOnly));
+        file.write(QJsonDocument(root).toJson());
+        file.close();
+        for (int round = 0; round < 2; ++round) { // the second time from the repairs in the file
+            Project q;
+            std::vector<Project::FileSource> files;
+            CHECK(q.load(proj, &files, &err));
+            q.replaceSources(p.sources());
+            CHECK(std::abs(offsetOf(q, 0)) < 1e-5 && std::abs(offsetOf(q, 1)) < 1e-5);
+            CHECK(q.save(proj, &err));
+        }
+    }
     // Processing menu: fades, gain, normalize and click removal, no longer under Edit
     {
         const QList<QAction*> bar = w.menuBar()->actions();
@@ -307,7 +370,7 @@ int main(int argc, char* argv[])
                 ++items;
                 CHECK(!edit->actions().contains(a));
             }
-        CHECK(items == 8);
+        CHECK(items == 9);
         proc->popup(w.mapToGlobal(QPoint(120, 40)));
         shot(proc, QDir(dir).filePath(QStringLiteral("menu-processing-%1.png").arg(tag)));
         proc->close();
@@ -362,7 +425,7 @@ int main(int argc, char* argv[])
     {
         ChainParams p = w.project()->params();
         p.gateOn = p.compOn = p.limOn = p.eqOn = true;
-        p.dcOn = p.deOn = p.drOn = true;
+        p.deOn = p.drOn = true;
         p.trimLDb = -1.5;
         p.trimRDb = 0.5;
         p.eq[2].on = true;

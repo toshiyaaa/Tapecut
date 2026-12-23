@@ -602,7 +602,6 @@ void EffectsPanel::refresh()
     m_refreshing = false;
 }
 
-void EffectsPanel::setDcState(const QString& text) { m_dcState->setText(text); }
 
 void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, bool playing, float deEssDb, bool ditherSilent)
 {
@@ -704,32 +703,7 @@ QWidget* EffectsPanel::buildChannels()
         }
     });
 
-    // DC notch: first in the chain, before the channel stage
-    auto* dc = new Faceplate(tr("DC notch"), w);
-    dc->header()->addWidget(power(dc, tr("ON"), tr("DC notch on/off"), &ChainParams::dcOn));
-    dc->header()->addWidget(new HelpButton(QStringLiteral("channels"), dc));
-    auto* dcFreq = knob(dc, tr("Frequency"), 1, 20, 5, Knob::Scale::Log, 1, QStringLiteral("Hz"), tr("DC notch frequency"), 150, &ChainParams::dcHz);
-    dcFreq->setFormat(hzText);
-    dc->body()->addWidget(dcFreq);
-    dc->body()->addWidget(plateDivider(dc));
-    auto* dcCol = new QVBoxLayout;
-    dcCol->setSpacing(6);
-    auto* measure = new QPushButton(tr("Measure the DC offset"), dc);
-    measure->setToolTip(tr("Measures the offset of the selection (or of the whole program) before the effects."));
-    dcCol->addWidget(measure, 0, Qt::AlignLeft);
-    m_dcState = Theme::makeLabel(QString(), "muted", dc);
-    m_dcState->setWordWrap(true);
-    m_dcState->setMinimumWidth(190);
-    dcCol->addWidget(m_dcState);
-    dcCol->addStretch();
-    dc->body()->addLayout(dcCol, 1);
-    connect(measure, &QPushButton::clicked, this, &EffectsPanel::dcMeasureRequested);
-
-    auto* plates = new QHBoxLayout;
-    plates->setSpacing(8);
-    plates->addWidget(plate, 3);
-    plates->addWidget(dc, 2);
-    lay->addLayout(plates);
+    lay->addWidget(plate);
     m_channelNote = note(QString(), w);
     lay->addWidget(m_channelNote);
     lay->addStretch();

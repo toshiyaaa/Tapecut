@@ -77,6 +77,8 @@ public:
     RenderPlan() = default;
     RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShape crossfadeShape, const RepairsPtr& repairs = nullptr);
 
+    RenderPlan withRepairs(const RepairsPtr& repairs) const; // the same edits, other repairs
+
     int64_t length() const { return m_length; }
     bool empty() const { return m_length == 0; }
     // Mixes the program into L and R (both always filled; mono sources go to both).

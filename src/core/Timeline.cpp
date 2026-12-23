@@ -350,6 +350,18 @@ RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShap
         m_ends[i] = std::max(m_ends[i], m_ends[i - 1]);
 }
 
+RenderPlan RenderPlan::withRepairs(const RepairsPtr& repairs) const
+{
+    RenderPlan p = *this;
+    for (Item& it : p.m_items) {
+        it.repairs = nullptr;
+        if (it.src && repairs)
+            if (const auto rep = repairs->find(it.sourceId); rep != repairs->end())
+                it.repairs = rep->second;
+    }
+    return p;
+}
+
 double RenderPlan::gainAt(int i, int64_t t) const
 {
     const Item& it = m_items[size_t(i)];
@@ -422,6 +434,16 @@ void RenderPlan::render(int64_t pos, int frames, float* L, float* R) const
                     if (c == 0) L[o] += v;
                     if (c == 1 || ch == 1) R[o] += v;
                 }
+            if (it.repairs->dc[c].empty())
+                continue;
+            for (int64_t sf = std::max<int64_t>(0, s0); sf < s1; ++sf) { // DC offset
+                const int64_t t = it.start + (sf - it.srcStart);
+                const float g = (t >= plainFrom && t < plainTo) ? gain : float(gainAt(int(i), t));
+                const float v = it.repairs->dcAt(c, sf) * g;
+                const size_t o = size_t(t - pos);
+                if (c == 0) L[o] -= v;
+                if (c == 1 || ch == 1) R[o] -= v;
+            }
         }
     }
 }

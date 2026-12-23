@@ -28,7 +28,7 @@ struct EditState {
     ClipList clips;
     ChainParams params;
     MarkerList markers; // sorted by position
-    RepairsPtr repairs; // clicks taken out of the sources (null: none)
+    RepairsPtr repairs; // peaks and DC offset taken out of the sources (null: none)
 };
 
 // Effect settings as JSON (project files and presets).
@@ -67,7 +67,7 @@ public:
     void applyParams(const QString& text, const ChainParams& params, int mergeKey = -1);
     const MarkerList& markers() const { return m_state.markers; }
     void applyMarkers(const QString& text, MarkerList markers, int mergeKey = -1);
-    // Repaired samples (click removal): replaces all of them, one undo step
+    // Repairs (momentary peaks, DC offset): replaces all of them, one undo step
     const RepairsPtr& repairs() const { return m_state.repairs; }
     void applyRepairs(const QString& text, const RepairsPtr& repairs);
     // The project was opened with an audio file of another length: its repairs were left out.
@@ -111,6 +111,7 @@ private:
     bool m_forcedModified = false;
     std::map<int, int64_t> m_repairFrames; // length of each repaired source, from the project file
     bool m_repairsDropped = false;
+    bool m_hadNotch = false; // opened from a version with the DC notch effect turned on
 };
 
 } // namespace tc

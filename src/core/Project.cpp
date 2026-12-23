@@ -105,6 +105,12 @@ void Project::replaceSources(const SourceMap& s)
         m_repairFrames.clear();
     }
     m_state.repairs = withPeaks(m_state.repairs, m_sources);
+    if (m_hadNotch) { // up to 1.3.0 the offset was an effect: now it is taken off the waveform
+        double offset[2];
+        int done = 0;
+        m_state.repairs = removeDcOffset(m_state.repairs, m_sources, offset, &done);
+        m_hadNotch = false;
+    }
     rebuild();
     emit changed();
 }
@@ -200,8 +206,6 @@ QJsonObject chainParamsToJson(const ChainParams& p)
     o[u"trimRDb"] = p.trimRDb;
     o[u"panL"] = p.panL;
     o[u"panR"] = p.panR;
-    o[u"dcOn"] = p.dcOn;
-    o[u"dcHz"] = p.dcHz;
     o[u"drOn"] = p.drOn;
     o[u"drThresholdDb"] = p.drThresholdDb;
     o[u"deOn"] = p.deOn;
@@ -264,8 +268,6 @@ ChainParams chainParamsFromJson(const QJsonObject& o)
     p.trimRDb = std::clamp(d(u"trimRDb", 0.0), -12.0, 12.0);
     p.panL = std::clamp(d(u"panL", -100.0), -100.0, 100.0);
     p.panR = std::clamp(d(u"panR", 100.0), -100.0, 100.0);
-    p.dcOn = b(u"dcOn", false);
-    p.dcHz = std::clamp(d(u"dcHz", p.dcHz), 1.0, 20.0);
     p.drOn = b(u"drOn", false);
     p.drThresholdDb = std::clamp(d(u"drThresholdDb", p.drThresholdDb), -120.0, -50.0);
     p.deOn = b(u"deOn", false);
@@ -371,6 +373,13 @@ bool Project::save(const QString& path, QString* error)
                     list.append(q);
                 }
             o[u"patches"] = list;
+            if (r->hasDc()) {
+                QJsonArray dc;
+                for (const auto& v : r->dc)
+                    dc.append(QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(v.data()), qsizetype(v.size() * 4)).toBase64()));
+                o[u"dc"] = dc;
+                o[u"dcStep"] = qint64(r->dcStep);
+            }
             repairs.append(o);
         }
         root[u"repairs"] = repairs;
@@ -468,16 +477,28 @@ bool Project::load(const QString& path, std::vector<FileSource>* files, QString*
             if (p.start >= 0 && !p.samples.empty() && sane)
                 one[id].push_back(std::move(p));
         }
-        if (one.empty())
+        auto rep = std::make_shared<SourceRepairs>();
+        if (!one.empty())
+            *rep = *addRepairs(nullptr, {}, one)->at(id); // sorted and joined; the peaks come with the source
+        rep->dcStep = o.value(u"dcStep").toInteger();
+        const QJsonArray dc = o.value(u"dc").toArray();
+        for (int c = 0; c < 2 && c < dc.size() && rep->dcStep > 0; ++c) {
+            const QByteArray data = QByteArray::fromBase64(dc[c].toString().toLatin1());
+            std::vector<float> x(size_t(data.size() / 4));
+            std::memcpy(x.data(), data.constData(), x.size() * 4);
+            if (std::all_of(x.begin(), x.end(), [](float y) { return std::abs(y) <= 4.0f; }))
+                rep->dc[c] = std::move(x);
+        }
+        if (rep->count() == 0 && !rep->hasDc())
             continue;
-        const RepairsPtr r = addRepairs(nullptr, {}, one); // sorted and joined; the peaks come with the source
-        (*repairs)[id] = r->at(id);
+        (*repairs)[id] = rep;
         if (const int64_t frames = o.value(u"frames").toInteger(); frames > 0)
             m_repairFrames[id] = frames;
     }
     if (!repairs->empty())
         m_state.repairs = repairs;
     m_state.params = chainParamsFromJson(root.value(u"effects").toObject());
+    m_hadNotch = root.value(u"effects").toObject().value(u"dcOn").toBool();
     m_sources.clear();
     m_path = QFileInfo(path).absoluteFilePath();
     return true;

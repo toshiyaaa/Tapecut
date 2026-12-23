@@ -29,7 +29,6 @@ public:
     // ~30 times a second; `playing` false: the meters rest.
     void setGainReduction(float gateDb, float compDb, float limDb, bool playing, float deEssDb = 0, bool ditherSilent = false);
     // Results shown on the panels (set by the main window, which does the analysis)
-    void setDcState(const QString& text);
     void showTab(int index);
     int tabCount() const;
 
@@ -41,7 +40,6 @@ public:
 
 signals:
     void learnNoiseRequested(bool fromSelection); // the main window knows the selection
-    void dcMeasureRequested();
     void message(const QString& text);
 
 private:
@@ -76,7 +74,6 @@ private:
     QToolButton* m_invR;
     QToolButton* m_invM;
     QLabel* m_channelNote;
-    QLabel* m_dcState = nullptr;
     // Noise
     PowerSwitch* m_nrOn;
     QLabel* m_nrState;

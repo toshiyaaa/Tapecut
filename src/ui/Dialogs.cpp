@@ -633,38 +633,25 @@ void NormalizeDialog::refreshResult()
 
 // ---------------------------------------------------------------- DeclickDialog
 
-std::vector<std::vector<size_t>> groupClicks(const std::vector<Click>& clicks, int rate)
-{
-    std::vector<std::vector<size_t>> out;
-    for (size_t i = 0; i < clicks.size(); ++i) {
-        const bool same = !out.empty() && out.back().size() == 1 && clicks[out.back()[0]].patch.channel != clicks[i].patch.channel &&
-                          clicks[out.back()[0]].source == clicks[i].source && clicks[i].at - clicks[out.back()[0]].at <= rate / 500;
-        if (same)
-            out.back().push_back(i);
-        else
-            out.push_back({i});
-    }
-    return out;
-}
-
-bool clickWanted(const Click& c, int sensitivity, double maxMs, int rate)
-{
-    return c.scoreDb >= clickScoreFor(sensitivity) && double(c.patch.samples.size()) * 1000.0 / rate <= maxMs + 0.05;
-}
-
 DeclickDialog::DeclickDialog(const std::vector<Click>& clicks, int rate, QWidget* parent)
     : QDialog(parent), m_clicks(clicks), m_rate(rate)
 {
-    setWindowTitle(tr("Remove clicks"));
+    setWindowTitle(tr("Momentary peak reduction"));
     auto* lay = new QVBoxLayout(this);
     lay->setSpacing(8);
     auto* head = new QHBoxLayout;
-    auto* what = Theme::makeLabel(tr("Finds electric clicks and crackle — needle-like peaks that do not belong to the sound — and redraws only those few "
-                                     "samples from the waveform on both sides."), "muted", this);
+    auto* what = Theme::makeLabel(tr("Finds peaks that last only a moment and are not part of the sound, and takes them out of the waveform. "
+                                     "The audio file itself is not changed."), "muted", this);
     what->setWordWrap(true);
     head->addWidget(what, 1);
     head->addWidget(new HelpButton(QStringLiteral("declick"), this), 0, Qt::AlignTop);
     lay->addLayout(head);
+
+    m_needles = new QCheckBox(tr("Electric clicks (needle-like, redrawn from both sides)"), this);
+    m_hits = new QCheckBox(tr("Knocks on the microphone, claps (brought down to the sound around them)"), this);
+    m_hits->setToolTip(tr("For voices. In music, drums and other struck sounds are found too: turn this off, or select only the place."));
+    lay->addWidget(m_needles);
+    lay->addWidget(m_hits);
 
     auto* form = new QFormLayout;
     auto* row = new QHBoxLayout;
@@ -682,39 +669,49 @@ DeclickDialog::DeclickDialog(const std::vector<Click>& clicks, int rate, QWidget
     m_maxMs->setDecimals(1);
     m_maxMs->setSingleStep(0.5);
     m_maxMs->setSuffix(QStringLiteral(" ms"));
-    m_maxMs->setToolTip(tr("Anything longer is left alone."));
+    m_maxMs->setToolTip(tr("Electric clicks longer than this are left alone."));
     form->addRow(tr("Longest click"), m_maxMs);
     lay->addLayout(form);
 
     m_list = new QTreeWidget(this);
     m_list->setRootIsDecorated(false);
     m_list->setUniformRowHeights(true);
-    m_list->setHeaderLabels({tr("Time"), tr("Channel"), tr("Height"), tr("Length")});
+    m_list->setHeaderLabels({tr("Time"), tr("Kind"), tr("Channel"), tr("Height"), tr("Length")});
     m_list->setMinimumHeight(170);
-    m_list->setColumnWidth(0, 190);
+    m_list->setColumnWidth(0, 170);
+    m_list->setColumnWidth(1, 150);
     lay->addWidget(m_list, 1);
     lay->addWidget(Theme::makeLabel(tr("Choose a line to see the place in the waveform. Clear its tick to leave it as it is."), "note", this));
     m_count = new QLabel(this);
     lay->addWidget(m_count);
-    lay->addWidget(buttons(this, tr("Remove")));
+    lay->addWidget(buttons(this, tr("Reduce")));
 
     QSettings s;
     m_sens->setValue(std::clamp(s.value(QStringLiteral("declick/sensitivity"), 5).toInt(), 1, 10));
     m_maxMs->setValue(s.value(QStringLiteral("declick/maxMs"), 5.0).toDouble());
+    m_needles->setChecked(s.value(QStringLiteral("declick/needles"), true).toBool());
+    m_hits->setChecked(s.value(QStringLiteral("declick/hits"), true).toBool());
+    for (QCheckBox* b : {m_needles, m_hits})
+        connect(b, &QCheckBox::toggled, this, [this]() { rebuild(); });
     connect(m_sens, &QSlider::valueChanged, this, [this]() { rebuild(); });
     connect(m_maxMs, &QDoubleSpinBox::valueChanged, this, [this]() { rebuild(); });
     connect(m_list, &QTreeWidget::itemChanged, this, [this]() { updateCount(); });
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* it) {
         if (it)
-            emit showRequested(m_clicks[m_rows[size_t(m_list->indexOfTopLevelItem(it))][0]].at);
+        {
+            const Click& c = m_clicks[m_rows[size_t(m_list->indexOfTopLevelItem(it))][0]];
+            emit showRequested(c.at, c.kind == Click::Kind::Hit ? 600.0 : 60.0);
+        }
     });
     connect(this, &QDialog::accepted, this, [this]() {
         QSettings st;
         st.setValue(QStringLiteral("declick/sensitivity"), m_sens->value());
         st.setValue(QStringLiteral("declick/maxMs"), m_maxMs->value());
+        st.setValue(QStringLiteral("declick/needles"), m_needles->isChecked());
+        st.setValue(QStringLiteral("declick/hits"), m_hits->isChecked());
     });
     rebuild();
-    resize(620, 420);
+    resize(680, 480);
 }
 
 void DeclickDialog::rebuild()
@@ -731,26 +728,19 @@ void DeclickDialog::rebuild()
     const QSignalBlocker block(m_list);
     m_list->clear();
     m_rows.clear();
-    std::vector<size_t> index;
-    std::vector<Click> wanted;
-    for (size_t i = 0; i < m_clicks.size(); ++i)
-        if (clickWanted(m_clicks[i], v, m_maxMs->value(), m_rate)) {
-            index.push_back(i);
-            wanted.push_back(m_clicks[i]);
-        }
+    m_maxMs->setEnabled(m_needles->isChecked());
     QList<QTreeWidgetItem*> items;
-    for (auto& g : groupClicks(wanted, m_rate)) {
+    for (auto& g : wantedPlaces(m_clicks, {v, m_needles->isChecked(), m_hits->isChecked(), m_maxMs->value()}, m_rate)) {
         double level = -200;
         size_t len = 0;
-        for (size_t& k : g) {
-            k = index[k];
+        for (size_t k : g) {
             level = std::max(level, m_clicks[k].levelDb);
             len = std::max(len, m_clicks[k].patch.samples.size());
         }
         const Click& c = m_clicks[g[0]];
         const QString ch = g.size() > 1 ? QStringLiteral("L + R") : c.patch.channel == 0 ? QStringLiteral("L") : QStringLiteral("R");
-        auto* it = new QTreeWidgetItem({timeText(c.at, m_rate), ch, QStringLiteral("%1 dBFS").arg(level, 0, 'f', 1),
-                                        QStringLiteral("%1 ms").arg(double(len) * 1000.0 / m_rate, 0, 'f', 2)});
+        auto* it = new QTreeWidgetItem({timeText(c.at, m_rate), c.kind == Click::Kind::Hit ? tr("Knock, clap") : tr("Electric click"), ch, QStringLiteral("%1 dBFS").arg(level, 0, 'f', 1),
+                                        QStringLiteral("%1 ms").arg(double(len) * 1000.0 / m_rate, 0, 'f', c.kind == Click::Kind::Hit ? 0 : 2)});
         it->setCheckState(0, m_off.count(g[0]) ? Qt::Unchecked : Qt::Checked);
         items.append(it);
         m_rows.push_back(g);
@@ -762,8 +752,8 @@ void DeclickDialog::rebuild()
 void DeclickDialog::updateCount()
 {
     const auto at = marks();
-    m_count->setText(at.empty() ? tr("Nothing to remove. Raise the sensitivity to find fainter clicks.")
-                                : tr("%1 places will be repaired (red marks on the waveform).").arg(at.size()));
+    m_count->setText(at.empty() ? tr("Nothing to remove. Raise the sensitivity to find fainter ones.")
+                                : tr("%1 places will be reduced (red marks on the waveform).").arg(at.size()));
     if (auto* box = findChild<QDialogButtonBox*>())
         box->button(QDialogButtonBox::Ok)->setEnabled(!at.empty());
     emit marksChanged(at);

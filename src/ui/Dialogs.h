@@ -147,11 +147,7 @@ private:
     QCheckBox* m_limit;
 };
 
-// ---- Click removal: what was found, which of it to take out
-// Clicks at the same moment (L and R) are one place. Each entry: indices into `clicks`, sorted by time.
-std::vector<std::vector<size_t>> groupClicks(const std::vector<Click>& clicks, int rate);
-bool clickWanted(const Click& c, int sensitivity, double maxMs, int rate);
-
+// ---- Momentary peaks: what was found, which of it to take out
 class DeclickDialog : public QDialog {
     Q_OBJECT
 public:
@@ -162,7 +158,7 @@ public:
 
 signals:
     void marksChanged(const std::vector<int64_t>& at);
-    void showRequested(qint64 at);
+    void showRequested(qint64 at, double ms); // so much of it across the screen
 
 private:
     void rebuild();
@@ -171,6 +167,7 @@ private:
     int m_rate;
     std::vector<std::vector<size_t>> m_rows; // places shown in the list
     std::set<size_t> m_off;                  // unticked (first click of the place)
+    QCheckBox *m_needles, *m_hits;
     QSlider* m_sens;
     QLabel* m_sensText;
     QDoubleSpinBox* m_maxMs;

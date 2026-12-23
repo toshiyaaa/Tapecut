@@ -94,6 +94,30 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     QCoreApplication app(argc, argv);
+    if (argc == 3 && QByteArray(argv[1]) == "--peaks") { // what momentary peak reduction finds in a file
+        QString err;
+        const auto src = loadSource(QString::fromLocal8Bit(argv[2]), 48000, QDir::temp().filePath(QStringLiteral("tapecut-peaks")), {}, &err);
+        if (!src)
+            return 1;
+        const SourceMap m{{1, src}};
+        const ClipList clips{Clip{1, 0, src->frames}};
+        const RenderPlan plan(clips, m, FadeShape::EqualPower);
+        auto all = findClicks(plan, 48000, 0, src->frames);
+        const auto hits = findHits(plan, 48000, 0, src->frames, all);
+        all.insert(all.end(), hits.begin(), hits.end());
+        const RenderPlan done(clips, m, FadeShape::EqualPower, addRepairs(nullptr, m, patchesFor(all)));
+        for (const Click& c : all) {
+            const int n = int(c.patch.samples.size());
+            std::vector<float> L(static_cast<size_t>(n)), R(L);
+            done.render(c.patch.start, n, L.data(), R.data());
+            float top = 0;
+            for (float x : L) top = std::max(top, std::abs(x));
+            const bool hit = c.kind == Click::Kind::Hit;
+            std::printf("%s %7.3f s ch%d %6.1f ms %6.1f -> %6.1f dBFS score %.1f%s\n", hit ? "hit  " : "click", double(c.at) / 48000, c.patch.channel,
+                        n / 48.0, c.levelDb, 20 * std::log10(top + 1e-9), c.scoreDb, c.scoreDb >= (hit ? hitScoreFor(5) : clickScoreFor(5)) ? "  *" : "");
+        }
+        return 0;
+    }
     const QString work = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QDir::temp().filePath(QStringLiteral("tapecut-selftest"));
     QDir(work).removeRecursively();
     QDir().mkpath(work);
@@ -392,7 +416,7 @@ int main(int argc, char** argv)
         }
     }
 
-    // ---- 5b. DC notch, de-esser, dither removal, levels, momentary peaks
+    // ---- 5b. DC offset, de-esser, dither removal, levels, momentary peaks
     {
         // Runs a chain over one signal (both channels) and returns the output, latency removed.
         const auto runChain = [rate](const ChainParamsPtr& p, const std::vector<float>& in) {
@@ -425,17 +449,6 @@ int main(int argc, char** argv)
                 v[i] = float(offset + amp * std::sin(2 * std::numbers::pi * hz * double(i) / rate));
             return v;
         };
-
-        // DC notch: removes an offset of 0.2, leaves 1 kHz alone
-        auto pdc = std::make_shared<ChainParams>();
-        pdc->dcOn = true;
-        const auto inDc = tone(1000, 0.3, 0.2, 3.0);
-        const auto outDc = runChain(pdc, inDc);
-        double mean = 0;
-        for (size_t i = size_t(2 * rate); i < outDc.size(); ++i) mean += outDc[i];
-        mean /= double(rate);
-        const double keep = rmsDb(outDc, size_t(2 * rate), outDc.size()) - rmsDb(tone(1000, 0.3, 0, 3.0), size_t(2 * rate), size_t(3 * rate));
-        check(std::abs(mean) < 1e-3 && std::abs(keep) < 0.05, "DC notch: offset 0.2 removed, 1 kHz kept (dB)", keep);
 
         // De-esser: lowers 8 kHz, leaves 300 Hz alone
         auto pde = std::make_shared<ChainParams>();
@@ -499,8 +512,47 @@ int main(int argc, char** argv)
         SourceMap toneMap{{1, srcTone}};
         RenderPlan tplan(ClipList{Clip{1, 0, srcTone ? srcTone->frames : 0}}, toneMap, FadeShape::EqualPower);
         const RangeLevels lv = measureRange(tplan, ChainParams{}, rate, 0, tplan.length());
-        check(std::abs(lv.lufs + 20.0) < 0.3 && std::abs(lv.dc[0] - 0.01) < 1e-4 && std::abs(lv.dc[1]) < 1e-4,
-              "measured: -20 dBFS 1 kHz sine = -20 LUFS, DC of L 0.01 (LUFS)", lv.lufs);
+        check(std::abs(lv.lufs + 20.0) < 0.3,
+              "measured: -20 dBFS 1 kHz sine = -20 LUFS (LUFS)", lv.lufs);
+
+        // DC offset: constant in L (one value, the rest of the sound untouched), none in R
+        {
+            double offset[2];
+            int done = 0;
+            const RepairsPtr r = removeDcOffset(nullptr, toneMap, offset, &done);
+            std::vector<float> L(size_t(rate) * 10), R(L.size());
+            RenderPlan p(ClipList{Clip{1, 0, srcTone->frames}}, toneMap, FadeShape::EqualPower, r);
+            p.render(0, int(L.size()), L.data(), R.data());
+            double sum = 0, off = 0;
+            for (size_t i = 0; i < L.size(); ++i) {
+                sum += L[i];
+                off = std::max({off, double(std::abs(L[i] - (st[i * 2] - 0.01f))), double(std::abs(R[i] - st[i * 2 + 1]))});
+            }
+            check(done == 1 && std::abs(offset[0] - 0.01) < 1e-5 && offset[1] == 0 && off < 1e-6 && std::abs(sum) / double(L.size()) < 1e-6,
+                  "DC offset: 1 % in L removed, R untouched (largest error)", off);
+            check(std::abs(r->at(1)->peaks[1].data[1] - 3277) < 5, "DC offset: gone from the drawn peaks", r->at(1)->peaks[1].data[1]);
+            check(removeDcOffset(r, toneMap, offset, &done) == r && done == 0 && !restoreDcOffset(r, toneMap, &done) && done == 1, "DC offset: once only, and back again");
+        }
+        // One that drifts from 0 to 5 %, under a 40 Hz tone that has to stay
+        {
+            std::vector<float> x(st.size());
+            for (size_t i = 0; i < x.size(); ++i) {
+                const double t = double(i / 2) / rate;
+                x[i] = float(0.3 * std::sin(2 * std::numbers::pi * 40 * t) + 0.025 * (1 - std::cos(std::numbers::pi * t / 10)));
+            }
+            const QString p2 = QDir(work).filePath(QStringLiteral("drift.wav"));
+            writeFile(p2, f, x);
+            SourceMap m{{1, loadSource(p2, rate, cache, {}, &err)}};
+            double offset[2];
+            int done = 0;
+            RenderPlan p(ClipList{Clip{1, 0, m[1]->frames}}, m, FadeShape::EqualPower, removeDcOffset(nullptr, m, offset, &done));
+            std::vector<float> L(size_t(rate) * 10), R(L.size());
+            p.render(0, int(L.size()), L.data(), R.data());
+            double off = 0;
+            for (size_t i = 0; i < L.size(); ++i)
+                off = std::max(off, std::abs(L[i] - 0.3 * std::sin(2 * std::numbers::pi * 40 * double(i) / rate)));
+            check(done == 1 && off < 0.002, "DC offset: a drifting one is followed, 40 Hz stays (largest error)", off);
+        }
 
         // Click removal: clicks of 1 .. 100 samples over a voice-like sound are found and the
         // sound under them comes back; knocks, square waves and the start of a sound stay as they are.
@@ -594,6 +646,56 @@ int main(int argc, char** argv)
         std::erase_if(wrong, [](const Click& c) { return c.scoreDb < clickScoreFor(5); });
         check(wrong.empty(), "clicks: knocks, drums and square waves are left alone", double(wrong.size()));
 
+        // Hits: knocks on the microphone and claps come down to the sound around them, the rest stays bit for bit
+        {
+            std::vector<float> voice = clean;
+            for (float& v : voice) v *= 0.4f;
+            std::vector<float> hit = voice;
+            uint32_t seed = 11;
+            const auto rnd = [&seed]() { seed = seed * 1664525u + 1013904223u; return double(seed >> 8) / double(1 << 23) - 1.0; };
+            const std::vector<double> knocks{2.0, 6.3}, claps{4.1, 8.0, 8.4};
+            for (double at : knocks)
+                for (int64_t i = 0; i < rate / 3; ++i) {
+                    const double t = double(i) / rate, v = 0.8 * std::exp(-t * 35) * std::sin(2 * std::numbers::pi * 75 * t) + 0.3 * std::exp(-t * 200) * std::sin(2 * std::numbers::pi * 900 * t);
+                    for (size_t c = 0; c < 2; ++c) hit[size_t((int64_t(at * rate) + i) * 2) + c] += float(v);
+                }
+            for (double at : claps)
+                for (int64_t i = 0; i < rate / 2; ++i) {
+                    const double t = double(i) / rate, v = (0.9 * std::exp(-t * 150) + 0.05 * std::exp(-t * 18)) * std::min(1.0, t * 1500) * rnd();
+                    for (size_t c = 0; c < 2; ++c) hit[size_t((int64_t(at * rate) + i) * 2) + c] += float(v);
+                }
+            SourceMap m{{1, load("hits.wav", hit)}};
+            const RenderPlan plan(cClips, m, FadeShape::EqualPower);
+            auto all = findClicks(plan, rate, 0, len);
+            const auto hits = findHits(plan, rate, 0, len, all);
+            const auto places = wantedPlaces(hits, {}, rate);
+            for (const auto& g : places)
+                std::printf("      hit %.3f s  %zu ch  %.0f ms  %.1f dBFS  score %.1f dB\n", double(hits[g[0]].at) / rate, g.size(), double(hits[g[0]].patch.samples.size()) * 1000 / rate, hits[g[0]].levelDb, hits[g[0]].scoreDb);
+            check(places.size() == 5 && std::all_of(places.begin(), places.end(), [](const auto& g) { return g.size() == 2; }), "hits: 2 knocks and 3 claps found in L and R", double(places.size()));
+            const auto patches2 = patchesFor(hits);
+            const RenderPlan done(cClips, m, FadeShape::EqualPower, addRepairs(nullptr, m, patches2));
+            std::vector<float> L(static_cast<size_t>(len)), R(static_cast<size_t>(len));
+            done.render(0, int(len), L.data(), R.data());
+            std::vector<char> in(size_t(len) * 2, 0);
+            for (const auto& [id, list] : patches2)
+                for (const RepairPatch& p : list)
+                    for (int64_t i = p.start; i < p.end(); ++i) in[size_t(i * 2 + p.channel)] = 1;
+            double topIn = 0, topClean = 0;
+            bool same = true;
+            for (int64_t i = 0; i < len; ++i)
+                for (int c = 0; c < 2; ++c) {
+                    const float y = c ? R[size_t(i)] : L[size_t(i)];
+                    topClean = std::max(topClean, double(std::abs(voice[size_t(i * 2 + c)])));
+                    if (in[size_t(i * 2 + c)]) topIn = std::max(topIn, double(std::abs(y)));
+                    else same = same && y == hit[size_t(i * 2 + c)];
+                }
+            check(same, "hits: everything else is untouched");
+            check(topIn < topClean * 1.41, "hits: no higher than the sound itself (dB)", 20 * std::log10(topIn / topClean));
+            const RenderPlan pc(cClips, SourceMap{{1, load("voice.wav", voice)}}, FadeShape::EqualPower);
+            const auto none = wantedPlaces(findHits(pc, rate, 0, len, {}), {}, rate);
+            check(none.empty(), "hits: none in the sound without them", double(none.size()));
+        }
+
         // Speed: 3 minutes of stereo
         {
             std::vector<float> longer;
@@ -607,6 +709,10 @@ int main(int argc, char** argv)
             std::erase_if(many, [](const Click& c) { return c.scoreDb < clickScoreFor(5); });
             std::printf("      %zu clicks in 3 minutes\n", many.size());
             check(times > 60, "click search (times real time)", times);
+            t.restart();
+            findHits(RenderPlan(ClipList{Clip{1, 0, len * 15}}, SourceMap{{1, srcL}}, FadeShape::EqualPower), rate, 0, len * 15, many);
+            const double times2 = 180.0 / std::max(1e-3, t.elapsed() / 1000.0);
+            check(times2 > 60, "hit search (times real time)", times2);
         }
 
         // Level of L and R
@@ -681,7 +787,6 @@ int main(int argc, char** argv)
         params->compOn = true;
         params->limOn = true;
         params->masterGainDb = 6;
-        params->dcOn = true;
         params->deOn = true;
         params->deThresholdDb = -40;
         params->drOn = true;

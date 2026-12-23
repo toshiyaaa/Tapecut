@@ -1,16 +1,20 @@
-<h2>Removing clicks</h2>
-<p>Takes electric clicks and crackle out of the waveform: needle-like peaks that, seen up close, do not join up with the sound around them. Use <b>Remove clicks…</b> in the Processing menu (or right-click the waveform), <span class="key">Ctrl+Alt+K</span>.</p>
+<h2>Reducing momentary peaks</h2>
+<p>Takes unwanted peaks that last only a moment out of the waveform. Use <b>Momentary peak reduction…</b> in the Processing menu (or right-click the waveform), <span class="key">Ctrl+Alt+K</span>.</p>
+<table>
+<tr><td><b>Electric clicks</b></td><td>Needle-like when seen up close. Only the click itself (usually a few samples, up to a few ms) is redrawn, with a waveform worked out from the sound on both sides.</td></tr>
+<tr><td><b>Knocks on the microphone, claps</b></td><td>Suddenly loud and gone at once. For that moment only (up to 0.3 s), every frequency is brought down to about the level it has just before and after. A voice under it is kept as far as possible.</td></tr>
+</table>
 <h3>How to use it</h3>
 <ul>
 <li>With a selection, only that part is searched; without one, everything.</li>
 <li>The places found are listed and marked in red on the waveform. Choose a line to see the place up close.</li>
-<li>Clear the tick of anything you want to keep, then press <b>Remove</b>.</li>
+<li>Clear the tick of anything you want to keep, then press <b>Reduce</b>.</li>
 </ul>
 <table>
-<tr><td><b>Sensitivity</b></td><td>Higher finds fainter clicks. 5 is the usual value. Raise it when clicks remain, lower it when it picks up sounds you need.</td></tr>
-<tr><td><b>Longest click</b></td><td>Anything longer is left alone. 5 ms suits almost everything.</td></tr>
+<tr><td><b>The two kinds</b></td><td>What to look for. In music, drums and hand claps are found too: turn off “Knocks on the microphone, claps”, or select only the place to repair.</td></tr>
+<tr><td><b>Sensitivity</b></td><td>Higher finds fainter ones. 5 is the usual value. Raise it when some remain, lower it when it picks up sounds you need.</td></tr>
+<tr><td><b>Longest click</b></td><td>Electric clicks longer than this are left alone. 5 ms suits almost everything.</td></tr>
 </table>
-<h3>What it does</h3>
-<p>Only the click itself (usually a few samples, up to a few ms) is redrawn, with a waveform worked out from the sound on both sides. Nothing is turned down, so the sound around it stays the same. Sounds that ring on after they start, such as a knock on a desk or a drum, are left alone.</p>
-<p>The audio file is not changed. Ctrl+Z undoes it, and <b>Bring back the original waveform (undo click removal)</b> in the Edit menu does so at any later time for the selection (or everything). The repairs are saved with the project.</p>
+<p>A sound about as loud as the voices around it is not a peak and is not found. Where a clap falls right on a voice, the voice may change a little.</p>
+<p>The audio file is not changed. Ctrl+Z undoes it, and <b>Bring back the original waveform (undo peak reduction and DC removal)</b> in the Edit menu does so at any later time for the selection (or everything). The repairs are saved with the project.</p>
 <p class="tip">When the same part of a recording is used twice in the program, both are repaired.</p>

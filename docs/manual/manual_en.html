@@ -10,9 +10,10 @@
 <ul>
 <li><b>Non-destructive</b>: the original audio files are never changed. Edits are kept in a project file (<code>.tapecut</code>) with unlimited undo.</li>
 <li><b>Clean joins</b>: deleting or pasting a range puts a crossfade on the join automatically, so there are no clicks.</li>
-<li><b>Sound shaping</b>: DC notch, noise reduction, gate, 6-band EQ, de-esser, compressor, limiter and dither removal, worked with knobs and meters like analog equipment.</li>
+<li><b>Sound shaping</b>: noise reduction, gate, 6-band EQ, de-esser, compressor, limiter and dither removal, worked with knobs and meters like analog equipment.</li>
 <li><b>Normalize</b>: bring the peak to −1 dBFS, or the average level (loudness in LUFS, or RMS) to a target for broadcast, podcasts or streaming.</li>
-<li><b>Click removal</b>: finds needle-like electric clicks and redraws them from the waveform on both sides.</li>
+<li><b>Momentary peak reduction</b>: finds electric clicks, knocks on the microphone and claps and takes them out of the waveform.</li>
+<li><b>DC offset removal</b>: measures the offset of the waveform and takes it off.</li>
 <li><b>Markers</b>: press K while listening to mark places, name them, and jump to them from a list.</li>
 <li><b>Media explorer</b>: see the audio files in a folder, listen to them, and import them.</li>
 <li><b>Presets</b>: keep effect settings under a name and use them with other recordings.</li>
@@ -102,7 +103,8 @@
 <tr><td>Clip gain</td><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Raises or lowers the selection (or everything) by −48 to +24 dB.</td></tr>
 <tr><td>Normalize (peak)</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Brings the peak of the selection (or everything) to −1 dBFS, measured before the effects.</td></tr>
 <tr><td>Normalize (average)</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Brings the average level of the selection (or everything) to a target (see below).</td></tr>
-<tr><td>Remove clicks</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd></td><td>Finds needle-like electric clicks in the selection (or everything) and takes them out of the waveform (see below).</td></tr></table>
+<tr><td>Remove DC offset</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd></td><td>Measures how far the whole waveform sits off the zero line and takes that off (see below).</td></tr>
+<tr><td>Momentary peak reduction</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd></td><td>Finds electric clicks, knocks on the microphone, claps and other momentary peaks and takes them out of the waveform (see below).</td></tr></table>
 <h3>Normalize (average)</h3>
 <figure><img src="images/normalize_en.png" alt=""><figcaption>“Normalize to an average level”, with the levels now and the peak it will have</figcaption></figure>
 <p>When recordings come in at different levels, this makes them sound equally loud. Processing → “Normalize (average)…” first measures the selection (or everything) before the effects and shows the levels.</p>
@@ -111,15 +113,31 @@
 <tr><td>Target</td><td>The level to reach. The “Common” buttons give broadcast −24 (Japan) and −23 (EBU), podcasts −16 and streaming −14 LUFS.</td></tr>
 <tr><td>Change</td><td>How much it raises or lowers, and the peak that results. When the peak would go above the limiter's ceiling it tells you, and “Turn on the limiter…” turns the limiter on at the same time.</td></tr></table>
 <p>The change is applied as clip gain and one <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it.</p>
-<h3>Removing clicks</h3>
-<p>Seen up close, an electric click is a needle that does not join up with the waves around it. Processing → “Remove clicks…” (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd>) redraws only that short part (usually a few samples, up to a few ms) with a waveform worked out from the sound on both sides. Nothing is turned down, so the sound around it stays the same.</p>
-<figure><img src="images/click_en.png" alt=""><figcaption>Before (top) and after (bottom). The red mark is the place found</figcaption></figure>
-<figure><img src="images/declick_en.png" alt=""><figcaption>“Remove clicks” with the list of places found</figcaption></figure>
+<h3>Remove DC offset</h3>
+<p>Some recorders leave the whole waveform a little above or below the zero line (a DC offset). You cannot hear it, but it can click at edit points and make one side reach the ceiling sooner. <b>Remove DC offset</b> in the Processing menu measures it for L and R and takes it off the waveform. There is nothing to set.</p>
+<p>An offset that drifts slowly is followed. Without an offset nothing is changed. The result is shown at the bottom of the window. With a selection, the whole recordings used in it are treated (on a part only, the step at its ends would click).</p>
+<h3>Momentary peak reduction</h3>
+<p>Takes unwanted peaks that last only a moment out of the waveform. Use <b>Momentary peak reduction…</b> in the Processing menu (or right-click the waveform), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd>.</p>
 <table class="wrap">
-<tr><td>Sensitivity</td><td>Higher finds fainter clicks. 5 is the usual value. Raise it when clicks remain, lower it when it picks up sounds you need.</td></tr>
-<tr><td>Longest click</td><td>Anything longer is left alone. 5 ms suits almost everything.</td></tr>
-<tr><td>List</td><td>Choose a line to see the place up close in the waveform. Clear the tick of anything you want to keep.</td></tr></table>
-<p>Sounds that ring on after they start, such as a knock on a desk or a drum, are left alone. The audio file is not changed. The repairs are saved with the project, and Edit → “Bring back the original waveform (undo click removal)” takes them back at any time, for the selection (or everything). When the same part of a recording is used twice in the program, both are repaired.</p>
+<tr><td><b>Electric clicks</b></td><td>Needle-like when seen up close. Only the click itself (usually a few samples, up to a few ms) is redrawn, with a waveform worked out from the sound on both sides.</td></tr>
+<tr><td><b>Knocks on the microphone, claps</b></td><td>Suddenly loud and gone at once. For that moment only (up to 0.3 s), every frequency is brought down to about the level it has just before and after. A voice under it is kept as far as possible.</td></tr>
+</table>
+<figure><img src="images/hit_en.png" alt=""><figcaption>A knock on the microphone, before (top) and after (bottom)</figcaption></figure>
+<figure><img src="images/click_en.png" alt=""><figcaption>An electric click, before (top) and after (bottom)</figcaption></figure>
+<figure><img src="images/declick_en.png" alt=""><figcaption>“Momentary peak reduction” with the list of places found</figcaption></figure>
+<ul>
+<li>With a selection, only that part is searched; without one, everything.</li>
+<li>The places found are listed and marked in red on the waveform. Choose a line to see the place up close.</li>
+<li>Clear the tick of anything you want to keep, then press <b>Reduce</b>.</li>
+</ul>
+<table class="wrap">
+<tr><td><b>The two kinds</b></td><td>What to look for. In music, drums and hand claps are found too: turn off “Knocks on the microphone, claps”, or select only the place to repair.</td></tr>
+<tr><td><b>Sensitivity</b></td><td>Higher finds fainter ones. 5 is the usual value. Raise it when some remain, lower it when it picks up sounds you need.</td></tr>
+<tr><td><b>Longest click</b></td><td>Electric clicks longer than this are left alone. 5 ms suits almost everything.</td></tr>
+</table>
+<p>A sound about as loud as the voices around it is not a peak and is not found. Where a clap falls right on a voice, the voice may change a little.</p>
+<p>The audio file is not changed. Ctrl+Z undoes it, and <b>Bring back the original waveform (undo peak reduction and DC removal)</b> in the Edit menu does so at any later time for the selection (or everything). The repairs are saved with the project.</p>
+<p>When the same part of a recording is used twice in the program, both are repaired.</p>
 
 <h2 id="s9">9. Joins and fades</h2>
 <h3>What happens at a cut</h3>
@@ -185,14 +203,9 @@
 <li><b>1CH</b>: there are no sides, so both are in the centre (C) and cannot be moved. Back in 2CH the earlier settings return.</li>
 </ul>
 <p>In the centre each side gets −3 dB, so a sound keeps about the same loudness as it moves. When L and R hold the same sound and both are in the centre, it gets about 3 dB louder: check the meters. Pan is not used when L and R are exported as separate files.</p>
-<h3>DC notch</h3>
-<p>Some recorders leave the whole waveform a little above or below the zero line (a DC offset). You cannot hear it, but it can click at edit points and make one side reach the ceiling sooner. The <b>DC notch</b> on the right of the Channels tab, the <b>very first</b> stage of the effects, removes only that offset.</p>
-<table class="wrap">
-<tr><td>Measure the DC offset</td><td>Measures the offset of the selection (or everything) before the effects, for L and R. Above 0.05 %, turn it ON. Also in the Effects menu.</td></tr>
-<tr><td>FREQUENCY</td><td>5 Hz is right for almost everything; 10–20 Hz when the offset drifts slowly. No audible bass is touched.</td></tr></table>
 
 <h2 id="s13">13. Working the effects</h2>
-<p>The effects are worked with <b>knobs</b> and <b>switches</b> like studio equipment. They run in this order: DC notch → channels → noise reduction → gate → EQ → de-esser → compressor → master gain → limiter → dither removal, and exports use them as set.</p>
+<p>The effects are worked with <b>knobs</b> and <b>switches</b> like studio equipment. They run in this order: channels → noise reduction → gate → EQ → de-esser → compressor → master gain → limiter → dither removal, and exports use them as set.</p>
 <table class="wrap">
 <tr><td>Turn a knob</td><td>Drag up or down (<kbd>Shift</kbd> for fine steps), use the wheel, or the arrow keys (<kbd>PageUp</kbd> / <kbd>PageDown</kbd> for big steps, <kbd>Home</kbd> / <kbd>End</kbd> to the ends)</td></tr>
 <tr><td>Back to the default</td><td>Double-click the knob</td></tr>
@@ -203,7 +216,7 @@
 <h3>Presets (saving and using settings)</h3>
 <p>Keep the effect settings under a name and use them again with other recordings: interviews in the same room with the same microphones, a meeting recorded every week, and so on. The controls are at the top right of the effect tabs.</p>
 <table class="wrap">
-<tr><td>Save…</td><td>Keeps everything on the tabs under a name: DC notch, channels, noise reduction, gate, EQ, de-esser, compressor, master gain, limiter and dither removal. An existing name is replaced after asking. Effects → “Save the effect settings as a preset…” does the same.</td></tr>
+<tr><td>Save…</td><td>Keeps everything on the tabs under a name: channels, noise reduction, gate, EQ, de-esser, compressor, master gain, limiter and dither removal. An existing name is replaced after asking. Effects → “Save the effect settings as a preset…” does the same.</td></tr>
 <tr><td>Using</td><td>Choose a preset in the Preset list and its settings are used. The audio files do not change, and it can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Effects → Use a preset has them too.</td></tr>
 <tr><td>Learned noise</td><td>Noise is different in every recording, so it is normally not kept. For recordings in the same place with the same microphones, tick “Include the learned noise” when saving. A preset without one keeps the noise learned in the current project.</td></tr>
 <tr><td>“…” button</td><td>Rename or delete a preset, save one as a file (to take it to another PC), add one from a file, open the presets folder.</td></tr></table>
@@ -330,7 +343,7 @@
 <tr><th>Playback</th><td><kbd>Space</kbd> play / stop, <kbd>Enter</kbd> from the selection start, <kbd>Shift</kbd>+<kbd>Space</kbd> to the end, <kbd>P</kbd> around the cursor, <kbd>L</kbd> loop, <kbd>Ctrl</kbd>+<kbd>B</kbd> without effects</td></tr>
 <tr><th>Moving</th><td><kbd>Home</kbd> / <kbd>End</kbd>, <kbd>←</kbd> / <kbd>→</kbd> 1 s, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> 10 ms, <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> cuts, <kbd>[</kbd> / <kbd>]</kbd> selection start / end, <kbd>PageUp</kbd> / <kbd>PageDown</kbd></td></tr>
 <tr><th>Selecting</th><td><kbd>I</kbd> / <kbd>O</kbd> start / end, <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Esc</kbd></td></tr>
-<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> normalize (average), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> remove clicks, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
+<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> normalize (average), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd> remove DC offset, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> momentary peak reduction, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
 <tr><th>Markers</th><td><kbd>K</kbd> add, <kbd>,</kbd> / <kbd>.</kbd> previous / next marker, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> marker list (in the list: <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete, <kbd>Enter</kbd> play)</td></tr>
 <tr><th>View</th><td><kbd>↑</kbd> / <kbd>↓</kbd> zoom, <kbd>Ctrl</kbd>+<kbd>9</kbd> / <kbd>0</kbd> selection / everything, <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> vertical zoom, <kbd>Ctrl</kbd>+<kbd>8</kbd> / <kbd>7</kbd> fit / reset vertically, <kbd>R</kbd> reset meters, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> panel on the right, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> media explorer (in the list: <kbd>Space</kbd> listen)</td></tr>
 <tr><th>Other</th><td><kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd> effect tabs, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export L / R, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>

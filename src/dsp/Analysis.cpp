@@ -174,7 +174,7 @@ RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int 
     LevelAnalyzer an(rate);
     constexpr int kChunk = 65536;
     std::vector<float> L(kChunk), R(kChunk);
-    double sumSq = 0, sumL = 0, sumR = 0;
+    double sumSq = 0;
     const ChainParams::Matrix stage = params.channelMatrix();
     float peak = 0;
     for (int64_t t = a; t < b; t += kChunk) {
@@ -182,11 +182,8 @@ RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int 
             return r;
         const int n = int(std::min<int64_t>(kChunk, b - t));
         plan.render(t, n, L.data(), R.data());
-        for (int i = 0; i < n; ++i) {
-            sumL += L[size_t(i)];
-            sumR += R[size_t(i)];
+        for (int i = 0; i < n; ++i)
             stage.apply(L[size_t(i)], R[size_t(i)]);
-        }
         if (r.channels == 1) {
             for (int i = 0; i < n; ++i)
                 L[size_t(i)] = params.monoMode == MonoMode::Mix ? 0.5f * (L[size_t(i)] + R[size_t(i)])
@@ -202,8 +199,6 @@ RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int 
             *progress = int((t + n - a) * 1000 / (b - a));
     }
     const double frames = double(b - a);
-    r.dc[0] = sumL / frames;
-    r.dc[1] = sumR / frames;
     r.rmsDb = sumSq > 0 ? 10.0 * std::log10(sumSq / frames) : -200.0;
     r.peakDb = peak > 0 ? 20.0 * std::log10(double(peak)) : -200.0;
     r.lufs = an.take().integratedLufs;

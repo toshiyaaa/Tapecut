@@ -208,7 +208,6 @@ MainWindow::MainWindow()
     connect(m_wave, &WaveformView::contextMenuAt, this, &MainWindow::contextMenu);
     connect(m_wave, &WaveformView::message, this, [this](const QString& t) { m_message->setText(t); });
     connect(m_effects, &EffectsPanel::learnNoiseRequested, this, &MainWindow::learnNoise);
-    connect(m_effects, &EffectsPanel::dcMeasureRequested, this, &MainWindow::measureDc);
     connect(m_effects, &EffectsPanel::message, this, [this](const QString& t) { m_message->setText(t); });
     connect(m_player, &Player::finished, this, &MainWindow::onPlayerFinished);
     connect(m_meters, &MeterPanel::resetLoudness, this, [this]() {
@@ -325,8 +324,8 @@ void MainWindow::buildActions()
     aGain = act(tr("Clip gain…"), QString(), QKeySequence(QStringLiteral("Ctrl+G")), &MainWindow::clipGain);
     aNormalize = act(tr("Normalize (peak) to −1 dBFS"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+N")), &MainWindow::normalize);
     aNormalizeAvg = act(tr("Normalize (average)…"), QString(), QKeySequence(QStringLiteral("Ctrl+Alt+N")), &MainWindow::normalizeAverage);
-    aDeclick = act(tr("Remove clicks…"), QStringLiteral("peak"), QKeySequence(QStringLiteral("Ctrl+Alt+K")), &MainWindow::declick);
-    aUndeclick = act(tr("Bring back the original waveform (undo click removal)"), QString(), QKeySequence(), &MainWindow::removeClickRepairs);
+    aDeclick = act(tr("Momentary peak reduction…"), QStringLiteral("peak"), QKeySequence(QStringLiteral("Ctrl+Alt+K")), &MainWindow::declick);
+    aUndeclick = act(tr("Bring back the original waveform (undo peak reduction and DC removal)"), QString(), QKeySequence(), &MainWindow::removeClickRepairs);
     aExportSplit = act(tr("Export L and R as two mono files…"), QStringLiteral("export"), QKeySequence(QStringLiteral("Ctrl+Shift+E")), &MainWindow::exportSplitDialog);
 
     aZoomIn = act(tr("Zoom in"), QStringLiteral("zoomIn"), QKeySequence(QStringLiteral("Ctrl+=")), [this]() {
@@ -363,7 +362,7 @@ void MainWindow::buildActions()
 
     aLearnSel = act(tr("Learn noise from the selection"), QStringLiteral("learn"), QKeySequence(), [this]() { learnNoise(true); });
     aLearnAuto = act(tr("Find the noise automatically"), QString(), QKeySequence(), [this]() { learnNoise(false); });
-    aMeasureDc = act(tr("Measure the DC offset"), QString(), QKeySequence(), &MainWindow::measureDc);
+    aRemoveDc = act(tr("Remove DC offset"), QString(), QKeySequence(QStringLiteral("Ctrl+Alt+D")), &MainWindow::removeDc);
     aSettings = act(tr("Settings…"), QStringLiteral("settings"), QKeySequence(QStringLiteral("Ctrl+,")), &MainWindow::showSettings);
     aAbout = act(tr("About Tapecut"), QString(), QKeySequence(), [this]() { showAbout(this); });
     aShortcuts = act(tr("Keyboard shortcuts"), QString(), QKeySequence(Qt::Key_F1), &MainWindow::showShortcuts);
@@ -565,6 +564,8 @@ void MainWindow::buildMenus()
     proc->addAction(aGain);
     proc->addAction(aNormalize);
     proc->addAction(aNormalizeAvg);
+    proc->addSeparator();
+    proc->addAction(aRemoveDc);
     proc->addAction(aDeclick);
 
     QMenu* fx = menuBar()->addMenu(tr("E&ffects"));
@@ -573,7 +574,6 @@ void MainWindow::buildMenus()
     fx->addSeparator();
     fx->addAction(aBypass);
     fx->addSeparator();
-    fx->addAction(aMeasureDc);
     fx->addAction(aLearnSel);
     fx->addAction(aLearnAuto);
     fx->addSeparator();
@@ -780,7 +780,7 @@ void MainWindow::updateActions()
     for (QAction* a : {aCut, aCopy, aDelete, aSilence, aTrim, aZoomSel, aLearnSel, aNoFades, aDuplicate})
         a->setEnabled(sel);
     aPaste->setEnabled(!m_clipboard.empty());
-    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aExport, aPlay, aZoomFit, aSelAll, aLearnAuto, aMeasureDc, aDeclick, aExportSplit})
+    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aExport, aPlay, aZoomFit, aSelAll, aLearnAuto, aRemoveDc, aDeclick, aExportSplit})
         a->setEnabled(any);
     aUndeclick->setEnabled(any && m_project->repairs());
     aSave->setEnabled(m_formatConfirmed);

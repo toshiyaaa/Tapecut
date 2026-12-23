@@ -29,7 +29,8 @@
 <tr><td><b>Keep only the selection</b></td><td>Ctrl+T removes everything before and after.</td></tr>
 <tr><td><b>Split</b></td><td>S splits the clip at the cursor (the sound does not change).</td></tr>
 <tr><td><b>Gain, normalize</b></td><td>Ctrl+G raises or lowers the selection, Ctrl+Shift+N (Normalize (peak)) brings its peak to −1 dBFS. Ctrl+Alt+N (Normalize (average)) brings the average level (loudness in LUFS, or RMS) to a target: there are buttons for broadcast −24 LUFS (Japan) and −23 (EBU), podcasts −16 and streaming −14, and when the peaks would go above the ceiling the limiter can be turned on.</td></tr>
-<tr><td><b>Remove clicks</b></td><td>Ctrl+Alt+K. Finds needle-like electric clicks and takes them out of the waveform.</td></tr>
+<tr><td><b>Remove DC offset</b></td><td>Ctrl+Alt+D. When the whole waveform sits off the zero line, measures by how much and takes it off. Works on the whole recordings used in the selection.</td></tr>
+<tr><td><b>Momentary peak reduction</b></td><td>Ctrl+Alt+K. Finds electric clicks, knocks on the microphone, claps and other peaks that last only a moment, and takes them out of the waveform.</td></tr>
 </table>
 <h3>Fades</h3>
 <ul>

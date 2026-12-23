@@ -372,8 +372,6 @@ struct Chain::Impl {
     BiquadState deLpState[2][2]; // low band: the matching low-pass stages
     double deEnv = 0, deGr = 0;
     std::vector<float> deBand[2];
-    // DC notch (one pole, one zero at 0 Hz)
-    double dcX[2] = {0, 0}, dcY[2] = {0, 0};
     // Dither removal
     double drEnv = 0, drGain = 1;
     int64_t drHoldLeft = 0;
@@ -420,7 +418,6 @@ void Chain::reset()
     d->gateHoldLeft = 0;
     d->gateOpen = false;
     d->compEnv = 0;
-    d->dcX[0] = d->dcX[1] = d->dcY[0] = d->dcY[1] = 0;
     for (auto& st : d->deState)
         for (auto& ch : st)
             ch = {};
@@ -437,26 +434,6 @@ int Chain::process(float* L, float* R, int n)
 {
     const ChainParams& p = *d->params;
     const int rate = d->rate;
-
-    // 0. DC notch: y = x - x[-1] + r * y[-1] (a zero at 0 Hz, the pole sets the corner)
-    if (p.dcOn) {
-        const double r = std::exp(-2.0 * std::numbers::pi * std::clamp(p.dcHz, 1.0, 20.0) / rate);
-        float* ch[2] = {L, R};
-        for (int c = 0; c < 2; ++c) {
-            double x1 = d->dcX[c], y1 = d->dcY[c];
-            float* x = ch[c];
-            for (int i = 0; i < n; ++i) {
-                const double y = double(x[i]) - x1 + r * y1;
-                x1 = x[i];
-                y1 = y;
-                x[i] = float(y);
-            }
-            d->dcX[c] = x1;
-            d->dcY[c] = y1;
-        }
-    } else {
-        d->dcX[0] = d->dcX[1] = d->dcY[0] = d->dcY[1] = 0;
-    }
 
     // 1. Channels: polarity, level and pan of each, then mono.
     if (const ChainParams::Matrix m = p.channelMatrix(); m.straight()) {

@@ -69,10 +69,6 @@ struct ChainParams {
         return {gL * side(panL, false), gR * side(panR, false), gL * side(panL, true), gR * side(panR, true)};
     }
 
-    // DC notch: removes a constant offset (0 Hz) before everything else
-    bool dcOn = false;
-    double dcHz = 5.0;              // corner of the notch
-
     // Noise reduction
     bool nrOn = false;
     double nrReductionDb = 12.0;    // how far noise is lowered

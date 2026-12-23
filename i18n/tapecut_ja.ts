@@ -110,20 +110,8 @@
     <context>
         <name>tc::DeclickDialog</name>
         <message>
-            <source>Remove clicks</source>
-            <translation>クリックノイズを除去</translation>
-        </message>
-        <message>
-            <source>Finds electric clicks and crackle — needle-like peaks that do not belong to the sound — and redraws only those few samples from the waveform on both sides.</source>
-            <translation>「プチッ」「パチッ」という電気的なノイズ（針のように飛び出した波形）を探し、その部分だけを前後の波形から描き直します。</translation>
-        </message>
-        <message>
             <source>Sensitivity</source>
             <translation>感度</translation>
-        </message>
-        <message>
-            <source>Anything longer is left alone.</source>
-            <translation>これより長いものには触りません。</translation>
         </message>
         <message>
             <source>Longest click</source>
@@ -150,10 +138,6 @@
             <translation>行を選ぶと、その場所を波形で表示します。残したいものはチェックを外してください。</translation>
         </message>
         <message>
-            <source>Remove</source>
-            <translation>除去</translation>
-        </message>
-        <message>
             <source>only clear ones</source>
             <translation>はっきりしたものだけ</translation>
         </message>
@@ -166,12 +150,52 @@
             <translation>小さなものまで</translation>
         </message>
         <message>
-            <source>Nothing to remove. Raise the sensitivity to find fainter clicks.</source>
-            <translation>取り除くものがありません。感度を上げると、小さなクリックも見つけます。</translation>
+            <source>Momentary peak reduction</source>
+            <translation>瞬間的ピークリダクション</translation>
         </message>
         <message>
-            <source>%1 places will be repaired (red marks on the waveform).</source>
-            <translation>%1 か所を直します（波形の赤い印）。</translation>
+            <source>Finds peaks that last only a moment and are not part of the sound, and takes them out of the waveform. The audio file itself is not changed.</source>
+            <translation>一瞬だけ飛び出す、余計なピークを探して波形から抑えます。元の音声ファイルは変わりません。</translation>
+        </message>
+        <message>
+            <source>Electric clicks (needle-like, redrawn from both sides)</source>
+            <translation>電気的なクリックノイズ（針のような波形。前後から描き直します）</translation>
+        </message>
+        <message>
+            <source>Knocks on the microphone, claps (brought down to the sound around them)</source>
+            <translation>マイクをたたいた音・拍手など（前後の音の大きさまで下げます）</translation>
+        </message>
+        <message>
+            <source>For voices. In music, drums and other struck sounds are found too: turn this off, or select only the place.</source>
+            <translation>声の録音に向いています。音楽では太鼓などの打つ音も見つかるので、オフにするか、直したい場所だけを選んでください。</translation>
+        </message>
+        <message>
+            <source>Electric clicks longer than this are left alone.</source>
+            <translation>これより長いクリックノイズには触れません。</translation>
+        </message>
+        <message>
+            <source>Kind</source>
+            <translation>種類</translation>
+        </message>
+        <message>
+            <source>Reduce</source>
+            <translation>抑える</translation>
+        </message>
+        <message>
+            <source>Knock, clap</source>
+            <translation>たたく音・拍手</translation>
+        </message>
+        <message>
+            <source>Electric click</source>
+            <translation>クリックノイズ</translation>
+        </message>
+        <message>
+            <source>Nothing to remove. Raise the sensitivity to find fainter ones.</source>
+            <translation>抑える場所はありません。感度を上げると、小さなものも見つかります。</translation>
+        </message>
+        <message>
+            <source>%1 places will be reduced (red marks on the waveform).</source>
+            <translation>%1 か所を抑えます（波形の赤い印）。</translation>
         </message>
     </context>
     <context>
@@ -724,28 +748,8 @@
             <translation>ディエッサー</translation>
         </message>
         <message>
-            <source>DC notch</source>
-            <translation>DC ノッチ</translation>
-        </message>
-        <message>
-            <source>DC notch on/off</source>
-            <translation>DC ノッチ オン・オフ</translation>
-        </message>
-        <message>
             <source>Frequency</source>
             <translation>周波数</translation>
-        </message>
-        <message>
-            <source>DC notch frequency</source>
-            <translation>DC ノッチの周波数</translation>
-        </message>
-        <message>
-            <source>Measure the DC offset</source>
-            <translation>DC オフセットを測る</translation>
-        </message>
-        <message>
-            <source>Measures the offset of the selection (or of the whole program) before the effects.</source>
-            <translation>選択範囲（なければ全体）のずれを、エフェクトの前で測ります。</translation>
         </message>
         <message>
             <source>De-esser on/off</source>
@@ -1063,8 +1067,8 @@
             <translation>ディエッサー</translation>
         </message>
         <message>
-            <source>Removing clicks</source>
-            <translation>クリックノイズの除去</translation>
+            <source>Reducing momentary peaks</source>
+            <translation>瞬間的ピークリダクションの使い方</translation>
         </message>
     </context>
     <context>
@@ -2002,10 +2006,6 @@ Look for it?</source>
             <translation>ノーマライズ（平均）…</translation>
         </message>
         <message>
-            <source>Measure the DC offset</source>
-            <translation>DC オフセットを測る</translation>
-        </message>
-        <message>
             <source>De-esser</source>
             <translation>ディエッサー</translation>
         </message>
@@ -2038,52 +2038,8 @@ Look for it?</source>
             <translation>DC オフセットを測っています…</translation>
         </message>
         <message>
-            <source>Offset: L %1 · R %2</source>
-            <translation>ずれ：L %1・R %2</translation>
-        </message>
-        <message>
-            <source>Almost none: no need for the notch.</source>
-            <translation>ほとんどありません。DC ノッチは不要です。</translation>
-        </message>
-        <message>
-            <source>There is an offset: turn on the DC notch.</source>
-            <translation>ずれがあります。DC ノッチをオンにしてください。</translation>
-        </message>
-        <message>
-            <source>Remove clicks…</source>
-            <translation>クリックノイズを除去…</translation>
-        </message>
-        <message>
-            <source>Bring back the original waveform (undo click removal)</source>
-            <translation>元の波形に戻す（クリック除去の取り消し）</translation>
-        </message>
-        <message>
             <source>Export L and R as two mono files…</source>
             <translation>L と R を別々のモノラルファイルに書き出す…</translation>
-        </message>
-        <message>
-            <source>Opened %1. An audio file has changed since, so its click removal was left out.</source>
-            <translation>%1 を開きました。音声ファイルが前と変わっているため、そのファイルのクリック除去は外しました。</translation>
-        </message>
-        <message>
-            <source>Looking for clicks…</source>
-            <translation>クリックノイズを探しています…</translation>
-        </message>
-        <message>
-            <source>Remove clicks</source>
-            <translation>クリックノイズを除去</translation>
-        </message>
-        <message>
-            <source>Clicks removed: %1. The audio file itself is not changed.</source>
-            <translation>クリックノイズを %1 か所取り除きました。元の音声ファイルは変わりません。</translation>
-        </message>
-        <message>
-            <source>No clicks were found.</source>
-            <translation>クリックノイズは見つかりませんでした。</translation>
-        </message>
-        <message>
-            <source>There is no removed click here.</source>
-            <translation>ここには、取り除いたクリックノイズはありません。</translation>
         </message>
         <message>
             <source>Bring back the original waveform</source>
@@ -2100,6 +2056,54 @@ Look for it?</source>
         <message>
             <source>Processing</source>
             <translation>プロセッシング</translation>
+        </message>
+        <message>
+            <source>Momentary peak reduction…</source>
+            <translation>瞬間的ピークリダクション…</translation>
+        </message>
+        <message>
+            <source>Bring back the original waveform (undo peak reduction and DC removal)</source>
+            <translation>元の波形に戻す（ピークリダクション・DC 除去の取り消し）</translation>
+        </message>
+        <message>
+            <source>Remove DC offset</source>
+            <translation>DC オフセットを除去</translation>
+        </message>
+        <message>
+            <source>Opened %1. An audio file has changed since, so its waveform repairs were left out.</source>
+            <translation>%1 を開きました。音声ファイルが前と変わっているため、その波形の修正（ピークリダクション・DC 除去）は外しました。</translation>
+        </message>
+        <message>
+            <source>The DC offset has been removed already.</source>
+            <translation>DC オフセットは、すでに取り除いてあります。</translation>
+        </message>
+        <message>
+            <source>There is no DC offset: nothing was changed.</source>
+            <translation>DC オフセットはありません。何も変えていません。</translation>
+        </message>
+        <message>
+            <source>DC offset removed (L %1 · R %2). The audio file itself is not changed.</source>
+            <translation>DC オフセットを取り除きました（L %1 ・ R %2）。元の音声ファイルは変わりません。</translation>
+        </message>
+        <message>
+            <source>Looking for momentary peaks…</source>
+            <translation>瞬間的なピークを探しています…</translation>
+        </message>
+        <message>
+            <source>Momentary peak reduction</source>
+            <translation>瞬間的ピークリダクション</translation>
+        </message>
+        <message>
+            <source>Momentary peaks reduced: %1. The audio file itself is not changed.</source>
+            <translation>瞬間的なピークを %1 か所で抑えました。元の音声ファイルは変わりません。</translation>
+        </message>
+        <message>
+            <source>No momentary peaks were found.</source>
+            <translation>瞬間的なピークは見つかりませんでした。</translation>
+        </message>
+        <message>
+            <source>There is no reduced peak in this range. To bring back a DC offset, clear the selection first.</source>
+            <translation>この範囲に、ピークを抑えた場所はありません。DC オフセットの除去を取り消すには、先に選択を解除してください。</translation>
         </message>
     </context>
     <context>

@@ -41,7 +41,7 @@ public:
     bool normalizeAverageTo(bool lufs, double target, bool limiter);
     // Clicks in the selection (or everything), at a sensitivity 1..10 and up to a length: takes them
     // out of the waveform and returns how many places were repaired. The dialog does the same after a preview.
-    int declickWith(int sensitivity, double maxMs);
+    int declickWith(const PeakChoice& choice = {});
     bool exportTo(const std::vector<ExportTarget>& targets, bool selectionOnly, QString* report = nullptr);
     void newProjectWith(int rate, SampleFormat f, int channels);
     Project* project() { return m_project; }
@@ -108,7 +108,7 @@ private:
     int applyClicks(const std::vector<Click>& clicks);
     void removeClickRepairs(); // the selection (or everything) as it was recorded
     // DC offset of the selection (or the whole program), shown on the Channels tab.
-    void measureDc();
+    void removeDc();  // measures it and takes it off the recordings heard in the selection (or all)
     void learnNoise(bool fromSelection);
     void setChannels(int channels, MonoMode mode);
     void toggleInvert(int which);
@@ -160,7 +160,7 @@ private:
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aImport, *aExport, *aQuit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDelete, *aSilence, *aTrim, *aSplit, *aSelAll, *aSelNone;
     QAction *aFadeIn, *aFadeOut, *aNoFades, *aXfade, *aGain, *aNormalize, *aNormalizeAvg;
-    QAction *aDeclick, *aUndeclick, *aExportSplit, *aMeasureDc;
+    QAction *aDeclick, *aUndeclick, *aExportSplit, *aRemoveDc;
     QAction *aZoomIn, *aZoomOut, *aZoomFit, *aZoomSel;
     QAction *aPlay, *aLoop, *aHome, *aEnd;
     QAction *aStereo, *aMonoMix, *aMonoL, *aMonoR, *aInvL, *aInvR, *aInvM;
