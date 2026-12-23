@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Tapecut User Manual</title><link rel="stylesheet" href="manual.css"></head><body>
-<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>User manual</p><p>Version 1.3</p></div></div>
+<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>User manual</p><p>Version 1.5</p></div></div>
 
 <h2>Contents</h2>
 <ol class="toc"><li><a href="#s1">What Tapecut does</a></li><li><a href="#s2">Requirements and installation</a></li><li><a href="#s3">The main window</a></li><li><a href="#s4">Projects and importing</a></li><li><a href="#s5">Media explorer</a></li><li><a href="#s6">Playing and moving</a></li><li><a href="#s7">Selecting</a></li><li><a href="#s8">Editing</a></li><li><a href="#s9">Joins and fades</a></li><li><a href="#s10">Zooming the waveform</a></li><li><a href="#s11">Markers</a></li><li><a href="#s12">Channels and polarity</a></li><li><a href="#s13">Working the effects</a></li><li><a href="#s14">Noise reduction</a></li><li><a href="#s15">Gate</a></li><li><a href="#s16">EQ</a></li><li><a href="#s17">De-esser</a></li><li><a href="#s18">Compressor</a></li><li><a href="#s19">Output and limiter</a></li><li><a href="#s20">Meters</a></li><li><a href="#s21">Export</a></li><li><a href="#s22">Saving and project files</a></li><li><a href="#s23">Settings</a></li><li><a href="#s24">Keyboard shortcuts</a></li><li><a href="#s25">Troubleshooting</a></li><li><a href="#s26">License and contact</a></li></ol>
@@ -12,11 +12,15 @@
 <li><b>Clean joins</b>: deleting or pasting a range puts a crossfade on the join automatically, so there are no clicks.</li>
 <li><b>Sound shaping</b>: noise reduction, gate, 6-band EQ, de-esser, compressor, limiter and dither removal, worked with knobs and meters like analog equipment.</li>
 <li><b>Normalize</b>: bring the peak to −1 dBFS, or the average level (loudness in LUFS, or RMS) to a target for broadcast, podcasts or streaming.</li>
+<li><b>Blocks and groups</b>: imported files and split parts are blocks with a name and a color. Move them, group them, crossfade them, and export each group as its own file. They can be moved freely along the timeline; laid over each other, they crossfade.</li>
+<li><b>Old recordings to high resolution</b>: takes out noise, hum and clicks, makes the sound clearer, adds treble and writes a file of 96 kHz, for example. You choose how strongly, and can listen first.</li>
+<li><b>Time shift</b>: changes speed or length at the same pitch, with listening before you decide.</li>
 <li><b>Momentary peak reduction</b>: finds electric clicks, knocks on the microphone and claps and takes them out of the waveform.</li>
 <li><b>DC offset removal</b>: measures the offset of the waveform and takes it off.</li>
 <li><b>Markers</b>: press K while listening to mark places, name them, and jump to them from a list.</li>
 <li><b>Media explorer</b>: see the audio files in a folder, listen to them, and import them.</li>
-<li><b>Presets</b>: keep effect settings under a name and use them with other recordings.</li>
+<li><b>Presets</b>: keep the settings of the effects, or for old recordings, under a name, in the application or in the project.</li>
+<li><b>Memo</b>: notes about the project, saved with it.</li>
 <li><b>Meters</b>: VU meters and a digital peak meter, loudness (LUFS) and, in stereo, phase.</li>
 <li><b>Formats</b>: 44.1 / 48 / 96 / 192 kHz, 16 / 24 / 32-bit integer and 32-bit float. Several formats are exported at once, fast.</li>
 </ul>
@@ -25,7 +29,7 @@
 <h2 id="s2">2. Requirements and installation</h2>
 <table class="wrap"><tr><th>PC</th><td>Windows 10 / 11 x64 (Intel or AMD CPU) or Windows 11 ARM64 (ARM CPU)</td></tr>
 <tr><th>Audio output</th><td>Speakers, headphones or an audio interface. Choose the device in Tools → Settings….</td></tr>
-<tr><th>Screen</th><td>1366 × 768 or larger is recommended.</td></tr></table>
+<tr><th>Screen</th><td>1920 × 1080 or larger is recommended.</td></tr></table>
 <ol><li>Run the installer for your PC (x64: <code>Tapecut-<i>version</i>-Setup.exe</code>, ARM64: <code>Tapecut-<i>version</i>-arm64-Setup.exe</code>) and follow the steps. Check “System type” in Windows Settings → System → About to see which PC you have.</li>
 <li>Start “Tapecut” from the Start menu. <code>.tapecut</code> project files open with a double-click.</li>
 <li>The language (English / Japanese) and look (dark / light) follow Windows at first; change them in Tools → Settings….</li></ol>
@@ -34,15 +38,16 @@
 <figure><img src="images/main_en.png" alt=""><figcaption>Main window</figcaption></figure>
 <table class="wrap">
 <tr><td><span class="num">1</span> Menus</td><td>Every command, with its shortcut shown on the right.</td></tr>
-<tr><td><span class="num">2</span> Toolbar</td><td>New, open, save, import, export, undo, cut / copy / paste / delete / split, fades, what happens at a cut (<a href="#s9">chapter 9</a>), add a marker, show or hide the panel on the right, settings.</td></tr>
-<tr><td><span class="num">3</span> Playback bar</td><td>Start, play / stop, end, loop, the time of the playhead, the selection, the zoom buttons (“Time” across, “Level” up and down; <a href="#s10">chapter 10</a>) and the project format. “EFFECTS BYPASSED” shows while you listen without the effects.</td></tr>
+<tr><td><span class="num">2</span> Toolbar</td><td>New, open, save, import, export, undo, cut / copy / paste / delete / split, fades, what happens at a cut (<a href="#s9">chapter 9</a>), add a marker, settings. The button at the far left shows or hides the panel with the markers and media.</td></tr>
+<tr><td><span class="num">3</span> Playback bar</td><td>Start, backward, play / stop, fast, end, loop, the time of the playhead and the <b>time left</b> to the end, the selection, the zoom buttons (“Time” across, “Level” up and down; <a href="#s10">chapter 10</a>) and the project format.</td></tr>
+<tr><td><b>Row above the waveform</b></td><td>The tabs of the sequences, and the buttons “Dual deck mode”, “Master track” and “Automation” (<a href="#decks">sequences and decks</a>).</td></tr>
 <tr><td><span class="num">4</span> Overview</td><td>The whole program. The bright frame is the part shown below; click or drag to move it.</td></tr>
 <tr><td><span class="num">5</span> Waveform</td><td>The time ruler (orange flags are markers), then L and R (one lane in 1CH). Each clip (a run of imported audio) shows its file name at the top. The yellow line is the cursor (where playback starts); the green band is the selection.</td></tr>
-<tr><td><span class="num">6</span> Effects</td><td>Seven tabs: Channels, Noise reduction, Gate, EQ, De-esser, Compressor, Limiter / output (also <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd>). Presets are at the top right (<a href="#s13">chapter 13</a>).</td></tr>
-<tr><td><span class="num">7</span> Meters</td><td>VU meters, digital meter, phase (2CH) and loudness, top to bottom (<a href="#s20">chapter 20</a>).</td></tr>
+<tr><td><span class="num">6</span> Effects</td><td>Seven tabs: Channels, Noise reduction, Gate, EQ, De-esser, Compressor, Limiter / output (also <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd>). At the top right: <b>Effects off</b> (see “Compare” in <a href="#s13">chapter 13</a>) and the presets.</td></tr>
+<tr><td><span class="num">7</span> Meters</td><td>VU meters, digital meter, phase (2CH), loudness and the choice of the 0 VU level, top to bottom (<a href="#s20">chapter 20</a>).</td></tr>
 <tr><td><span class="num">8</span> Status bar</td><td>Results of commands and notes on what is under the mouse.</td></tr>
-<tr><td><span class="num">9</span> Markers, Media</td><td>The Markers tab lists the markers (<a href="#s11">Markers</a>); the Media tab is the media explorer (<a href="#s5">Media explorer</a>). Show or hide the panel with its toolbar button or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.</td></tr></table>
-<p>Drag the border between the waveform and the effects up or down to share the space.</p>
+<tr><td><span class="num">9</span> Markers, Media</td><td>On the left. The Markers tab lists the markers (<a href="#s11">Markers</a>); the Media tab is the media explorer (<a href="#s5">Media explorer</a>). Fold it away and open it with the arrow button at its top, or use the toolbar button or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>.</td></tr></table>
+<p>Drag the border between the waveform and the effects up or down, and the border of the meters left or right, to share the space.</p>
 
 <h2 id="s4">4. Projects and importing</h2>
 <p>In Tapecut you edit audio inside a <b>project</b>. A project has a format: sample rate, bit depth for export, and channels (2CH / 1CH). Editing is always done in 32-bit float, so nothing is lost along the way.</p>
@@ -60,8 +65,8 @@
 <div class="tip">MP3 is compressed audio. It is decoded to 32-bit float, but it will never sound better than the original MP3.</div>
 
 <h2 id="s5">5. Media explorer</h2>
-<figure class="small"><img src="images/media_en.png" alt="" style="width:34%"><figcaption>The Media tab of the panel on the right</figcaption></figure>
-<p>See the audio files (WAV, AIFF, MP3) in a folder, listen to them and import them. View → Media explorer (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>) opens it.</p>
+<figure class="small"><img src="images/media_en.png" alt="" style="width:34%"><figcaption>The Media tab of the panel on the left</figcaption></figure>
+<p>See the audio files (WAV, AIFF, MP3) in a folder, listen to them and import them. View → Media explorer (<kbd>Alt</kbd>+<kbd>9</kbd>) opens it.</p>
 <table class="wrap">
 <tr><td>Folder</td><td>The field at the top is the folder shown. Double-click a folder to open it; ↑ (or <kbd>Backspace</kbd>) goes up. The folder button chooses another place, or type a path and press <kbd>Enter</kbd>. The last folder is shown again the next time Tapecut starts.</td></tr>
 <tr><td>List</td><td>Name, length and format (sample rate k / bit depth, channels); point at a file for the full format. Files in <b>bold</b> are used in this project. Type in the field above to find files by name. The list follows changes in the folder by itself.</td></tr>
@@ -74,37 +79,59 @@
 <tr><td><kbd>Space</kbd></td><td>Play / stop. With a selection, only the selection is played.</td></tr>
 <tr><td><kbd>Enter</kbd></td><td>Play again from the start of the selection (or the cursor)</td></tr>
 <tr><td><kbd>Shift</kbd>+<kbd>Space</kbd></td><td>Play from the cursor to the end</td></tr>
-<tr><td><kbd>P</kbd></td><td>Play 2 seconds before and after the cursor (good for checking a cut)</td></tr>
-<tr><td><kbd>L</kbd></td><td>Loop the selection on / off</td></tr>
+<tr><td><kbd>L</kbd></td><td>Play; each further press is faster (×2, 4, 8, 10, 12, 16, 18, 20; see <a href="#speed">fast playback</a>)</td></tr>
+<tr><td><kbd>J</kbd></td><td>Play backward; each further press is faster (×2, 4, 8, 10, 12, 16, 18, 20; see <a href="#speed">fast playback</a>)</td></tr>
+<tr><td><kbd>K</kbd></td><td>Stop where it is heard (the cursor goes there)</td></tr>
+<tr><td><kbd>Shift</kbd>+<kbd>K</kbd></td><td>Play 2 seconds before and after the cursor (good for checking a cut)</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Loop the selection on / off</td></tr>
 <tr><td><kbd>Home</kbd> / <kbd>End</kbd></td><td>Go to the start / end</td></tr>
-<tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Back / forward 1 second (10 ms with <kbd>Alt</kbd>)</td></tr>
-<tr><td><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd></td><td>Previous / next cut</td></tr>
-<tr><td><kbd>[</kbd> / <kbd>]</kbd></td><td>Start / end of the selection</td></tr>
+<tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Back / forward 1 second (10 ms with <kbd>Alt</kbd>). A short piece (0.2 s) is heard at the new place; hold the key to hear one after the other</td></tr>
+<tr><td><kbd>↑</kbd> / <kbd>↓</kbd></td><td>Previous / next cut</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd></td><td>Previous / next marker, cut or selection edge</td></tr>
+<tr><td><kbd>Shift</kbd>+<kbd>I</kbd> / <kbd>Shift</kbd>+<kbd>O</kbd></td><td>Start / end of the selection</td></tr>
 <tr><td><kbd>PageUp</kbd> / <kbd>PageDown</kbd></td><td>Scroll one screen back / forward</td></tr></table>
-<p>Click the time ruler to move the playhead there. While playing, the view follows the playhead (you can turn this off in Settings).</p>
+<h3 id="speed">Fast playback and backward</h3>
+<p>While playing, <kbd>L</kbd> goes on faster from where you are: ×2, 4, 8, 10, 12, 16, 18 and 20, one step for each press. <kbd>J</kbd> plays backward, faster in the same steps. When stopped, they start at the cursor. The other key turns round at normal speed, and <kbd>K</kbd> stops there. The speed is shown large over the waveform.</p>
+<p>With the mouse: the ◀◀ and ▶▶ buttons of the playback bar. Play faster and Play backward in the Playback menu choose a speed directly.</p>
+
+<p>The button right of the time (<kbd>Shift</kbd>+<kbd>X</kbd>) sets <b>what a stop does</b>. “Return”: back to where playback started, and from there again. “Stay”: the cursor goes to where the sound stopped, and playback goes on from there.</p>
+<p>With the cursor in a gap, playback starts with the silence of the gap and goes on into the next block. When the cursor was moved after a range was selected, playback starts at the cursor.</p>
+<p>Click the time ruler to move the playhead there. Dragging along the ruler while it plays does not stop the sound: it goes on from the new place. While playing, the view follows the playhead (you can turn this off in Settings). When you scroll to look at another place, the view stays there.</p>
+<p>While Tapecut calculates, reads audio or prepares effects, the bottom right of the window tells what it is doing and how far it is.</p>
 
 <h2 id="s7">7. Selecting</h2>
 <ul><li>Drag over the waveform to select. The ends snap to clip edges (cuts); hold <kbd>Alt</kbd> to stop that.</li>
 <li><kbd>Shift</kbd>+click extends or shortens the selection. Double-click a clip to select all of it.</li>
 <li><kbd>I</kbd> sets the start and <kbd>O</kbd> the end of the selection at the cursor (at the playhead while playing): <b>mark a range while you listen</b>.</li>
 <li><kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> extends by 1 second, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd> to the next cut; <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>End</kbd> selects to the start / end.</li>
-<li><kbd>Ctrl</kbd>+<kbd>A</kbd> selects all, <kbd>Esc</kbd> selects none.</li></ul>
+<li><kbd>Ctrl</kbd>+<kbd>A</kbd> selects all, <kbd>X</kbd> the clip at the cursor, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> (or <kbd>Esc</kbd>) none.</li></ul>
 
 <h2 id="s8">8. Editing</h2>
-<p>Every edit can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; redo <kbd>Ctrl</kbd>+<kbd>Y</kbd>). Right-click the waveform for the most used edits.</p>
+<p>Every edit can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>; redo <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>). Right-click the waveform for the most used edits.</p>
 <table class="wrap">
 <tr><th>Command</th><th>Key</th><th>What it does</th></tr>
 <tr><td>Delete</td><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Removes the selection and closes the gap; the join is treated (<a href="#s9">chapter 9</a>).</td></tr>
-<tr><td>Cut, copy, paste</td><td><kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>C</kbd>, <kbd>V</kbd></td><td>Paste goes in at the cursor; over a selection it replaces it.</td></tr>
-<tr><td>Duplicate</td><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Puts the selection once more right after it.</td></tr>
-<tr><td>Make silent</td><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>Silences the selection; the length stays.</td></tr>
+<tr><td>Cut, copy, paste</td><td><kbd>Ctrl</kbd>+<kbd>X</kbd>, <kbd>C</kbd>, <kbd>V</kbd></td><td>Paste splits the sound at the cursor and goes in between; with a range selected it is fitted into it (<a href="#putin">where sound is put in</a>).</td></tr>
+<tr><td>Duplicate</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd></td><td>Puts the selection once more right after it.</td></tr>
+<tr><td>Make silent</td><td><kbd>;</kbd></td><td>Silences the selection; the length stays.</td></tr>
 <tr><td>Keep only the selection</td><td><kbd>Ctrl</kbd>+<kbd>T</kbd></td><td>Removes everything before and after it.</td></tr>
-<tr><td>Split at the cursor</td><td><kbd>S</kbd></td><td>Splits the clip in two; the sound does not change.</td></tr>
-<tr><td>Clip gain</td><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Raises or lowers the selection (or everything) by −48 to +24 dB.</td></tr>
-<tr><td>Normalize (peak)</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Brings the peak of the selection (or everything) to −1 dBFS, measured before the effects.</td></tr>
-<tr><td>Normalize (average)</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Brings the average level of the selection (or everything) to a target (see below).</td></tr>
-<tr><td>Remove DC offset</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd></td><td>Measures how far the whole waveform sits off the zero line and takes that off (see below).</td></tr>
-<tr><td>Momentary peak reduction</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd></td><td>Finds electric clicks, knocks on the microphone, claps and other momentary peaks and takes them out of the waveform (see below).</td></tr></table>
+<tr><td>Split at the cursor</td><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Splits the block in two; the sound does not change (see “Blocks and groups” in <a href="#s9">chapter 9</a>).</td></tr>
+<tr><td>Clip gain</td><td><kbd>G</kbd></td><td>Raises or lowers the selection (or everything) by −48 to +24 dB.</td></tr>
+<tr><td>Normalize (peak)</td><td><kbd>Alt</kbd>+<kbd>N</kbd></td><td>Brings the peak of the selection (or everything) to −1 dBFS, measured before the effects.</td></tr>
+<tr><td>Normalize (average)</td><td><kbd>Alt</kbd>+<kbd>A</kbd></td><td>Brings the average level of the selection (or everything) to a target (see below).</td></tr>
+<tr><td>Time shift</td><td><kbd>Alt</kbd>+<kbd>S</kbd></td><td>Makes the selection (or everything) slower or faster at the same pitch (see below).</td></tr>
+<tr><td>Old recording to high resolution</td><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></td><td>Cleans an old recording, makes it clearer and writes a new high-resolution file (see below).</td></tr>
+<tr><td>Remove DC offset</td><td><kbd>Alt</kbd>+<kbd>D</kbd></td><td>Measures how far the whole waveform sits off the zero line and takes that off (see below).</td></tr>
+<tr><td>Momentary peak reduction</td><td><kbd>Alt</kbd>+<kbd>K</kbd></td><td>Finds electric clicks, knocks on the microphone, claps and other momentary peaks and takes them out of the waveform (see below).</td></tr></table>
+<h3 id="putin">Where sound is put in</h3>
+<p>Paste, import, the media list, drag and drop and the test signal all follow the same rule.</p>
+<table class="wrap">
+<tr><td><b>At the cursor</b></td><td>The sound is split there and the new one goes <b>in between</b>. What follows moves to the right; nothing is overwritten.</td></tr>
+<tr><td><b>Into the selection</b></td><td>With a range selected it is <b>fitted into the range</b>. It takes the place of what was there; the sound before and after stays where it is. If it is too short, the rest is empty. What does not fit stays out, and a <b>+</b> is shown at the right of the block's name: drag the right end of the block to pull it out.</td></tr>
+<tr><td><b>After the end</b></td><td>The cursor and a range can also be put where nothing is yet. What you put in there has empty space before it.</td></tr>
+</table>
+<p>When importing, “At the end” and “Instead of the selection” can be chosen as well. With the cursor at the very start or end, files go after everything.</p>
+<figure><img src="images/fit_plus_en.png" alt=""><figcaption>Put into a range after the end. The + tells that there is more of it</figcaption></figure>
 <h3>Normalize (average)</h3>
 <figure><img src="images/normalize_en.png" alt=""><figcaption>“Normalize to an average level”, with the levels now and the peak it will have</figcaption></figure>
 <p>When recordings come in at different levels, this makes them sound equally loud. Processing → “Normalize (average)…” first measures the selection (or everything) before the effects and shows the levels.</p>
@@ -116,8 +143,50 @@
 <h3>Remove DC offset</h3>
 <p>Some recorders leave the whole waveform a little above or below the zero line (a DC offset). You cannot hear it, but it can click at edit points and make one side reach the ceiling sooner. <b>Remove DC offset</b> in the Processing menu measures it for L and R and takes it off the waveform. There is nothing to set.</p>
 <p>An offset that drifts slowly is followed. Without an offset nothing is changed. The result is shown at the bottom of the window. With a selection, the whole recordings used in it are treated (on a part only, the step at its ends would click).</p>
+<h3>Time shift</h3>
+<p>Makes the sound slower or faster without changing its pitch. Use <b>Time shift…</b> (<kbd>Alt</kbd>+<kbd>S</kbd>) in the Processing menu or in the menu of the waveform.</p>
+<figure><img src="images/timeshift_en.png" alt=""><figcaption>“Time shift”: set the speed or the finished length and listen first</figcaption></figure>
+<h4>How to use it</h4>
+<ul>
+<li>With a selection only that part changes, without one the whole program.</li>
+<li>Move the <b>Speed</b> slider left for slower, right for faster (50 to 200 %). 100 % is the original speed.</li>
+<li>To fit a given time, type it into <b>Finished length</b>. The speed follows.</li>
+<li>Choose the <b>Kind of sound</b>: <b>Voice</b> for talk, reading and interviews, <b>Music</b> for music and singing. You can switch while listening and take what sounds more natural.</li>
+<li><b>Listen</b> (<kbd>Space</kbd>) plays it before you decide. Speed and place can be changed while it plays. While <b>Hear the original speed</b> is on you hear the original, to compare.</li>
+<li>Press <b>Change the speed</b> to do it, or <b>Cancel</b>.</li>
+</ul>
+<h4>Sound quality</h4>
+<ul>
+<li><b>Voice</b> uses the recording as it is and leaves out or repeats very short pieces (4 to 25 ms at a time) where it is least noticeable.</li>
+<li><b>Music</b> is a high-quality method for several notes at once (the R3 engine of the Rubber Band Library). On a voice it makes s-like sounds a little softer.</li>
+<li>As a guide, 90 to 110 % sounds natural. Towards 50 % or 200 % the change becomes easier to hear.</li>
+<li>However often you change the speed, it is always made from the original recording, so repeated changes add no loss. The percentage is always relative to the recording, too.</li>
+<li>In stereo recordings left and right are kept in step, so the image stays. When L and R hold a microphone each, they are processed separately; this is detected by itself.</li>
+</ul>
+<h4>Going back</h4>
+<p>Ctrl+Z right away. Later, select the changed part, open Time shift, press <b>Original speed</b> and then <b>Change the speed</b>: the part comes back with the edits it had before.</p>
+<p>The audio file itself is not changed. The settings are saved in the project and the sound is made again when it is opened (at once when the cache is still there). Markers move with the sound.</p>
+<p>Momentary peak reduction or DC offset removal done on a part after its time shift is lost when its speed is changed again. Do it once more.</p>
+<p>Tapecut 1.4.0 and earlier cannot open projects with time shifts.</p>
+<h3>Old recordings to high resolution</h3>
+<p>Use <b>Old recording to high resolution…</b> in the Processing menu.</p>
+<figure><img src="images/restore_en.png" alt=""><figcaption>“Old recording to high resolution”: look at what was found, choose how strongly, listen, convert</figcaption></figure>
+<p>Cleans old tapes, records and other poor recordings in one go and makes a new high-resolution file (96 kHz, 24 bit for example). It works on the selection, or on everything when nothing is selected. The original file is not changed.</p>
+<p><b>What it does</b></p>
+<table class="wrap">
+<tr><td>Clicks</td><td>are found and redrawn.</td></tr>
+<tr><td>Hum</td><td>from the mains (50 or 60 Hz and its multiples) is taken out.</td></tr>
+<tr><td>Noise reduction</td><td>lowers hiss and other steady noise. Too much makes the sound dull or watery.</td></tr>
+<tr><td>Clarity</td><td>evens out a dull or thin balance.</td></tr>
+<tr><td>Treble overtones</td><td>are made from the highest octave the recording still has, and added above it.</td></tr>
+</table>
+<p><b>How strongly</b></p>
+<p>Choose Gentle, Normal or Strong, or move the sliders yourself. You can change them while you <b>listen</b>, and compare with “Hear it as it was”. Begin with Normal; if it sounds unnatural, take Gentle.</p>
+<p><b>The new file</b></p>
+<p>Choose where it goes, its sample rate and bit depth. With “Put the new sound into the program” it takes the place of the old part (this can be undone). Inside the program it is used at the project's sample rate; for the full resolution use the file itself.</p>
+<p>Sound that was never recorded cannot come back. The added treble is a likeness made from what is left. A recording that is good already hardly changes.</p>
 <h3>Momentary peak reduction</h3>
-<p>Takes unwanted peaks that last only a moment out of the waveform. Use <b>Momentary peak reduction…</b> in the Processing menu (or right-click the waveform), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd>.</p>
+<p>Takes unwanted peaks that last only a moment out of the waveform. Use <b>Momentary peak reduction…</b> in the Processing menu (or right-click the waveform), <kbd>Alt</kbd>+<kbd>K</kbd>.</p>
 <table class="wrap">
 <tr><td><b>Electric clicks</b></td><td>Needle-like when seen up close. Only the click itself (usually a few samples, up to a few ms) is redrawn, with a waveform worked out from the sound on both sides.</td></tr>
 <tr><td><b>Knocks on the microphone, claps</b></td><td>Suddenly loud and gone at once. For that moment only (up to 0.3 s), every frequency is brought down to about the level it has just before and after. A voice under it is kept as far as possible.</td></tr>
@@ -139,6 +208,94 @@
 <p>The audio file is not changed. Ctrl+Z undoes it, and <b>Bring back the original waveform (undo peak reduction and DC removal)</b> in the Edit menu does so at any later time for the selection (or everything). The repairs are saved with the project.</p>
 <p>When the same part of a recording is used twice in the program, both are repaired.</p>
 
+<h3>Tools (editing with the mouse alone)</h3>
+<p>The buttons at the left of the waveform choose what the mouse does. The letter in the corner of each button is its shortcut key. Tools that work as in Adobe Premiere have the same keys. With every tool, a right-click shows the menu for editing.</p>
+<figure><img src="images/tools_en.png" alt=""><figcaption>The tools at the left of the waveform. A line shows where the scissors will cut</figcaption></figure>
+<table class="wrap">
+<tr><td>Selection</td><td><kbd>V</kbd></td><td>Click a block to choose it, drag it to move it. Drag <b>an end of a block</b> to make it shorter or longer, as far as the recording goes. The other blocks stay: a gap opens, or an overlap becomes a crossfade.</td></tr>
+<tr><td>Range</td><td><kbd>T</kbd></td><td>Drag over the waveform to select a range. The ends of blocks (shorter, longer) and their names (moving) can be dragged too. This is the tool at the start.</td></tr>
+<tr><td>Everything from here on</td><td><kbd>A</kbd></td><td>Chooses the block you click and all that follow; drag to move them together.</td></tr>
+<tr><td>Ripple</td><td><kbd>B</kbd></td><td>Drag the end of a block and what follows moves along. No gap opens.</td></tr>
+<tr><td>Scissors</td><td><kbd>C</kbd></td><td>Splits the block where you click.</td></tr>
+<tr><td>Eraser</td><td><kbd>E</kbd></td><td>Takes out the block you click and leaves its place empty. With Shift, what follows closes up. Click a gap to close it.</td></tr>
+<tr><td>Level</td><td><kbd>P</kbd></td><td>Drag up or down on a block to change its level.</td></tr>
+<tr><td>Scrub</td><td><kbd>S</kbd></td><td>Move over the waveform with the button held and you hear what you pass: slowly when you go slowly, backward to the left, silent when you rest. It works on the time ruler too. Effects are not applied, except the master gain and the channel settings.</td></tr>
+<tr><td>Hand</td><td><kbd>H</kbd></td><td>Drag to scroll the waveform.</td></tr>
+<tr><td>Magnifier</td><td><kbd>Z</kbd></td><td>Click to zoom in, with Alt to zoom out. Drag over a part to fill the view with it.</td></tr></table>
+<p>Ends snap to the ends of other blocks, the cursor and markers (not while Alt is held). Everything can be undone (Ctrl+Z).</p>
+
+<h3>Where the tools are</h3>
+<p>Drag the dots (the grip) of the tools to move them. A coloured band shows where they will be docked when you let go.</p>
+<table class="wrap">
+<tr><td><b>Left of the waveform</b></td><td>Upright; this is where they are at first.</td></tr>
+<tr><td><b>Above or below it</b></td><td>In one flat row.</td></tr>
+<tr><td><b>Floating</b></td><td>Let go anywhere else and they become a small window of their own.</td></tr>
+</table>
+<p>A right-click on the tools, or Tools → Place of the tools, does it too. Floating tools can be turned upright or flat. The place is kept for the next time.</p>
+
+<h3 id="decks">Sequences (timelines of their own)</h3>
+<p>One project can hold any number of separate timelines. The tabs above the waveform switch between them. Imported audio can be used in all of them.</p>
+<table class="wrap">
+<tr><td><b>Add</b></td><td>“＋ Sequence” right of the tabs makes an empty timeline.</td></tr>
+<tr><td><b>Rename</b></td><td>Double-click the tab.</td></tr>
+<tr><td><b>Copy, delete</b></td><td>Right-click the tab, or use the Sequence menu. <kbd>Ctrl</kbd>+<kbd>Z</kbd> brings a deleted one back.</td></tr>
+<tr><td><b>Switch, reorder</b></td><td>Click a tab (<kbd>Ctrl</kbd>+<kbd>Page Up</kbd> / Page Down); drag it to change the order.</td></tr>
+</table>
+<p>Copy a range or blocks and paste them into another sequence. Playback and export are about the sequence that is open.</p>
+<h3>Dual deck mode</h3>
+<figure><img src="images/decks_en.png" alt=""><figcaption>Dual deck with block effects. The coloured frame is the deck being edited</figcaption></figure>
+<p>“Dual deck mode” (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd>) puts two 2CH decks, A and B, one above the other on the same timeline. Editing works as with one deck, always on the chosen deck (the coloured frame). Playback mixes the two.</p>
+<table class="wrap">
+<tr><td><b>Choose a deck</b></td><td>Click its waveform or its letter on the left (D: the other one). The effects below become those of that deck.</td></tr>
+<tr><td><b>Move blocks over</b></td><td>Drag a block by its name up or down to the other deck. <kbd>Shift</kbd>+<kbd>D</kbd> moves it at the same time position.</td></tr>
+<tr><td><b>M, S</b></td><td>M silences the deck, S plays only that deck. Export does the same.</td></tr>
+<tr><td><b>FX</b></td><td>Lit in <b>violet</b> when the deck (or the master) has effects at work. Point at it to see which; click it to show their settings below. While “Effects off” is pressed only its frame is left. The buttons of “Effects of” have a dot in the same colour.</td></tr>
+<tr><td><b>Level meter</b></td><td>Below M and S, one for each deck. The button at its top switches between <b>PRE</b> (before the effects) and <b>POST</b> (after them).</td></tr>
+<tr><td><b>Markers</b></td><td>Both decks share them. With two decks they stay at their time, whatever is edited.</td></tr>
+</table>
+<p>Press it again for a single deck. After a warning, deck B and the settings of the master are discarded (Ctrl+Z brings them back). Move blocks you want to keep to deck A first.</p>
+<h3>Block effects and the master</h3>
+<p>Click the name of a block (with the Selection tool also its waveform): the effects below are now its own. To go back to the effects of everything, press “Master” above the effects (with two decks also “Deck A” or “Deck B”). With several blocks chosen (or a group), what you change is changed in all of them; the rest of their settings stays. The names of blocks with effects begin with [FX].</p>
+<p>“Effects of”, above the effect tabs, shows whose settings you see and switches between them. The sound goes this way:</p>
+<p><b>Block → deck A, B → mix → master → output</b></p>
+<p>The master is the finishing touch on the whole mix. Two decks together are louder than one, so turn on the master's limiter to prevent clipping.</p>
+<h3>The master track</h3>
+<p>With two decks, “Master track” (Ctrl+Alt+M, to the right of “Dual deck mode”) shows or hides the track of the master below them. Its waveform is the sound of deck A and B after their own effects, mixed. The effects of the master work on this mix as a whole.</p>
+<p>It appears by itself while the master is automated and goes again after that. It is only for looking and for the automation line: cut and move the sound on deck A or B.</p>
+<p>Fast and backward playback and scrubbing use only the levels and the channel settings.</p>
+
+<h3>Automation</h3>
+<p>Lets effect settings change by themselves along the timeline: not only the volume but every knob of the EQ, compressor, gate and the others, and their ON / OFF switches.</p>
+<figure><img src="images/automation_en.png" alt=""><figcaption>Automation</figcaption></figure>
+<h4>How to start</h4>
+<ol>
+<li>Press “Automation” above the waveform (Ctrl+Alt+A). A line appears over the waveform.</li>
+<li>Choose the setting: click its knob or switch in the effects below. The chosen one gets a frame. For the EQ a point of the graph works too.</li>
+<li>Click the line to add a point. Drag the point for its time (across) and its value (up and down).</li>
+</ol>
+<h4>Points and lines</h4>
+<table>
+<tr><td><b>Add a point</b></td><td>Click the line; you can go on dragging. Or put the cursor somewhere and move the knob below (when the setting already has points).</td></tr>
+<tr><td><b>Move a point</b></td><td>Drag it. With Shift only across or only up and down. Or type a value under “Point”.</td></tr>
+<tr><td><b>Move several</b></td><td>With the Selection tool (V, the arrow) drag a frame around the points to choose them; Ctrl and click adds or takes out one. Drag one of the chosen points and all of them move; Delete takes them all away. A time range (Range tool, T) works too: drag a point inside it. Ctrl and drag on the line moves one part of it. To move a block meanwhile, drag its name.</td></tr>
+<tr><td><b>Delete</b></td><td>Click the point and press Delete, or right-click it. “Delete the line” removes all points of the setting.</td></tr>
+<tr><td><b>Kind of curve</b></td><td>Choose a point, then straight, starts slowly, starts fast, S curve or step: how the value goes on to the next point. Alt and drag bends the line.</td></tr>
+<tr><td><b>In use</b></td><td>Turned off, the points are kept and the setting stays where its knob is.</td></tr>
+</table>
+<p>For ON / OFF settings the top of the line is ON, the bottom OFF. The change is faded briefly, so it does not click.</p>
+<h4>Decks, blocks and the master</h4>
+<p>Each target of the effects (the buttons above them) has lines of its own. With two decks, deck A and deck B show theirs over their own waveforms. Choose the master and its own track appears below the decks, with its line. Click a block to give it lines of its own.</p>
+<p>When a block is moved, cut, copied or put on the other deck, its automation goes with it. With two decks the lines of the master stay in time and do not move with edits.</p>
+<h4>Good to know</h4>
+<ul>
+<li>The first click on an ON / OFF switch only chooses it, the next one switches.</li>
+<li>“Lines” lists all settings that have a line; choosing one opens its tab.</li>
+<li>Knobs moved by automation have another colour and move during playback. While playing, turning them does not add points.</li>
+<li>The trim, pan and volume of L and R have one line for both while they are linked (the pan is mirrored).</li>
+<li>Choices such as 1CH / 2CH or the type of an EQ band cannot be automated.</li>
+<li>Fast playback with two decks, scrubbing and the sound of the arrow keys do not use automation.</li>
+</ul>
+
 <h2 id="s9">9. Joins and fades</h2>
 <h3>What happens at a cut</h3>
 <p>When a range is deleted or pasted, the sound before and after it meets. Left as it is, the waveform can jump and click. “At a cut” in the toolbar chooses what is done to joins automatically.</p>
@@ -146,38 +303,80 @@
 <tr><td>Crossfade (recommended)</td><td>The sound before fades down while the sound after fades up, overlapping. The length does not change. 10–30 ms is a good start.</td></tr>
 <tr><td>Fade out / in</td><td>The sound before fades out and the sound after fades in, without overlap, so there is a short dip.</td></tr>
 <tr><td>Hard cut</td><td>Nothing. For joining silent parts, or when you make fades yourself.</td></tr></table>
-<p>To add (or remove) a crossfade later, put the cursor near the cut and press <kbd>X</kbd>.</p>
+<p>To add (or remove) a crossfade later, put the cursor near the cut and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>.</p>
 <h3>Fade in, fade out</h3>
-<ul><li>Select a range and press <kbd>F</kbd> (fade in) or <kbd>G</kbd> (fade out), or use the toolbar buttons.</li>
+<ul><li>Select a range and press <kbd>Alt</kbd>+<kbd>I</kbd> (fade in) or <kbd>Alt</kbd>+<kbd>O</kbd> (fade out), or use the toolbar buttons.</li>
 <li>Without a selection, the fade runs from the start of the clip to the cursor (in), or from the cursor to the end of the clip (out).</li>
 <li>You can also drag the small squares at the top corners of a clip.</li>
 <li>Right-click a fade to change its curve (linear, equal power, fast, slow, S-curve). The curve of new fades is set in Settings.</li>
 <li>Processing → Remove fades in the selection takes them off.</li></ul>
 
+<h3>Blocks and groups</h3>
+<figure><img src="images/blocks_wave_en.png" alt=""><figcaption>Each block has its name and color above the waveform</figcaption></figure>
+<figure class="small"><img src="images/blocks_en.png" alt="" style="width:34%"><figcaption>The Blocks tab of the panel on the left</figcaption></figure>
+<p>The program is divided into <b>blocks</b>. Every imported file and every part you split off is one, with its name and color above the waveform, so you can see what is what after they are joined. When a file is put into the middle of a block, the parts before and after it become blocks of their own.</p>
+<p><b>Choosing and moving</b></p>
+<table class="wrap">
+<tr><td>Click</td><td>Click the name above the waveform or a block in the list. With Ctrl or Shift you can choose several.</td></tr>
+<tr><td>Drag</td><td>Drag the name above the waveform to move the block <b>freely in time</b>. The other blocks stay where they are; what is left empty is a <b>gap</b> (silence). Moved past the end, the program gets longer. It snaps to the ends of blocks, markers and the cursor (not while Alt is held).</td></tr>
+<tr><td>Lay over</td><td>Released over another block, <b>the part they share becomes a crossfade</b>. Put into the middle of a longer block, it splits that block in two. A block that is covered completely is gone (this can be undone).</td></tr>
+<tr><td>Release with <kbd>Ctrl</kbd></td><td>The block goes to the colored line and the others make room. “↑ Earlier” and “↓ Later” in the list do the same step by step.</td></tr>
+<tr><td>Moving the ends</td><td>Drag the <b>upright bars</b> (brackets) at both ends of the waveform to make a block shorter or longer. What was taken off <b>can be pulled out again as far as the recording goes</b>; a dashed frame shows how much there is. Fades have their small squares in the row of the name, the length is changed below it, at the ends of the waveform. The other blocks stay (while Ctrl is held, what follows moves along).</td></tr>
+<tr><td>Where something was cut out</td><td>A cut inside a block can be dragged as well, which <b>brings back the deleted sound</b>. When all of it is back, “Joined again” is shown and the cut is gone. What follows moves along.</td></tr>
+<tr><td>Crossfade</td><td><b>Click</b> the part where blocks overlap to change the curve or the length, or to turn the crossfade off. Nothing moves then: the sound changes over in the middle. Click the join to turn it on again.</td></tr>
+<tr><td>Selection tool</td><td>With the arrow left of the waveform (V), blocks can be dragged by their waveform too, not only by their name.</td></tr>
+<tr><td>Starts at</td><td>Type a time in this box below the list and the block moves there.</td></tr>
+<tr><td>Removing gaps</td><td>Click the hatched band of a gap and press Delete. Blocks → Close the gaps removes all of them.</td></tr>
+<tr><td>Rename</td><td>Double-click the name.</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Splits at the cursor.</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd></td><td>Makes the selection a block.</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>J</kbd></td><td>Joins chosen blocks that lie side by side into one.</td></tr>
+</table>
+<figure><img src="images/blocks_move_en.png" alt=""><figcaption>Moving a block: the part it shares with another one becomes a crossfade</figcaption></figure>
+<p><b>Groups</b></p>
+<table class="wrap">
+<tr><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Puts the chosen blocks into one group (they need not lie side by side). When they are from different groups, <b>those groups are joined</b>. When they are only part of a group, that part becomes a new group.</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd></td><td>Takes them out of their group.</td></tr>
+</table>
+<p>A click on a block of a group in the waveform chooses the whole group, and it moves together. <b>Alt and click</b> chooses only the one block. A click on the name of the group in the list chooses all of it too.</p>
+<p><b>Block bounce</b></p>
+<p>Blocks → “Bounce the blocks…” (Ctrl+Alt+G) makes <b>one waveform with the effects, automation, fades and levels in it</b> of the chosen blocks (or their group), and puts it in the same place.</p>
+<ul>
+<li>You choose whether only the effects of the blocks go in, or also the effects and automation of the deck. The effects of the master never do (with a single deck: whether the effects of the master, the whole program, go in).</li>
+<li>Afterwards the settings that went in are reset. <b>They cannot be brought back later</b> (only while the project is open, Ctrl+Z undoes the bounce).</li>
+<li>The sound goes to a new WAV file (32 bit float); the recordings are not changed. It is in the folder “(project) bounce” beside the project, or in “Tapecut bounce” in the music folder when the project was not saved yet. The project needs this file: do not delete it.</li>
+</ul>
+<p><b>Beginning, end and level</b></p>
+<p>Below the list you set fades, <b>crossfades</b> and the level of the chosen block. When several are chosen, each of them gets the setting.</p>
+<p>A crossfade lays the block over its neighbour. You set its <b>length</b> and its <b>curve</b> (linear, S-curve and so on); “As it is” takes it off. Where there is no sound to spare, as at the ends of two files, the two overlap and what follows moves up, as far as the next gap. Without the crossfade it goes back.</p>
+<p><b>Fades at both sides of a gap</b>: click the band of the gap, and “Left block” and “Right block” appear below the list. The fade-out at the end of the left one and the fade-in at the beginning of the right one are set apart from each other, with their length and curve. The Fade in and Fade out buttons of the toolbar do it too.</p>
+<p><b>Exporting them one by one</b></p>
+<p>“Export each” (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd>) makes a file for each group, and for each block without a group. Crossfades with neighbours are left out: each file has its sound to the very ends.</p>
+<p>Everything can be undone (Ctrl+Z) and is saved with the project.</p>
 <h2 id="s10">10. Zooming the waveform</h2>
 <h3>In time</h3>
-<p>The “Time” buttons in the playback bar (in, out, selection, everything), <kbd>Ctrl</kbd>+wheel, or <kbd>↑</kbd> / <kbd>↓</kbd>. <kbd>Ctrl</kbd>+<kbd>9</kbd> fills the screen with the selection, <kbd>Ctrl</kbd>+<kbd>0</kbd> shows everything. The wheel alone scrolls.</p>
+<p>The “Time” buttons in the playback bar (in, out, selection, everything), <kbd>Ctrl</kbd>+wheel, or <kbd>=</kbd> / <kbd>-</kbd>. <kbd>Ctrl</kbd>+<kbd>9</kbd> fills the screen with the selection, <kbd>\</kbd> shows everything. The wheel alone scrolls.</p>
 <h3>Vertically (level)</h3>
 <p>Magnify the waveform up and down to look at quiet sounds, noise in pauses or the tail of a fade. Only the view changes, not the sound. The buttons are after “Level” in the playback bar, next to the “Time” buttons.</p>
 <figure><img src="images/vzoom_en.png" alt=""><figcaption>Zoomed ×4 (+12 dB) vertically. The numbers on the left are dBFS.</figcaption></figure>
 <table class="wrap">
 <tr><td><kbd>Shift</kbd>+wheel (<kbd>Alt</kbd>+wheel)</td><td>In / out in 3 dB steps</td></tr>
-<tr><td><kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> (<kbd>Shift</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>)</td><td>In / out in 6 dB steps (as the buttons in the playback bar)</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>-</kbd> (<kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd>)</td><td>In / out in 6 dB steps (as the buttons in the playback bar)</td></tr>
 <tr><td><kbd>Ctrl</kbd>+<kbd>8</kbd></td><td>Fit the loudest part on screen to the full height</td></tr>
-<tr><td><kbd>Ctrl</kbd>+<kbd>7</kbd></td><td>Back to ×1; a click on the zoom display (“Height ×4.0 +12 dB”) does the same</td></tr></table>
+<tr><td><kbd>Ctrl</kbd>+<kbd>7</kbd></td><td>Back to ×1; a click on the zoom display (“×4.0 +12 dB”) does the same</td></tr></table>
 <p>The zoom goes up to +48 dB, with finer marks as you zoom in. What goes beyond the lane is cut off.</p>
 
 <h2 id="s11">11. Markers</h2>
 <p>Markers are signposts for editing: the start of each topic, a retake, a place to fix later. Each has a name. They do not change the exported sound.</p>
-<figure class="small"><img src="images/markers_en.png" alt="" style="width:34%"><figcaption>The Markers tab of the panel on the right; ▶ is the last marker before the playhead (cursor)</figcaption></figure>
+<figure class="small"><img src="images/markers_en.png" alt="" style="width:34%"><figcaption>The Markers tab of the panel on the left; ▶ is the last marker before the playhead (cursor)</figcaption></figure>
 <h3>Adding</h3>
-<ul><li><kbd>K</kbd> adds a marker at the cursor (while playing, at the position heard). <b>Press K as you listen</b> to mark places on the fly.</li>
+<ul><li><kbd>M</kbd> adds a marker at the cursor (while playing, at the position heard). <b>Press M as you listen</b> to mark places on the fly.</li>
 <li>“Add a marker” in the toolbar, “Add” in the list, or right-click the waveform → “Add a marker here” do the same.</li>
 <li>Markers are named “Marker 1”, “Marker 2”… to start with.</li></ul>
 <h3>Going to a marker</h3>
 <table class="wrap">
-<tr><td>List (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd>)</td><td>Click a marker (or use the ↑↓ keys) to go there. Double-click its time (or press <kbd>Enter</kbd>) to play from there. Type in the field above to find markers by name.</td></tr>
-<tr><td><kbd>,</kbd> / <kbd>.</kbd></td><td>Previous / next marker; while playing, playback goes on from there.</td></tr>
+<tr><td>List (<kbd>Alt</kbd>+<kbd>8</kbd>)</td><td>Click a marker (or use the ↑↓ keys) to go there. Double-click its time (or press <kbd>Enter</kbd>) to play from there. Type in the field above to find markers by name.</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd></td><td>Previous / next marker; while playing, playback goes on from there.</td></tr>
 <tr><td>Flags</td><td>Click an orange flag in the time ruler to go there.</td></tr></table>
 <h3>Renaming, moving, deleting</h3>
 <ul><li>Rename: double-click the name in the list (or press <kbd>F2</kbd>), type, and press <kbd>Enter</kbd>. Double-clicking a flag does the same.</li>
@@ -190,19 +389,38 @@
 <figure><img src="images/fx_channels_en.png" alt=""><figcaption>The Channels tab</figcaption></figure>
 <ul><li><b>2CH (stereo)</b>: left and right are kept.</li>
 <li><b>1CH (mono)</b>: exported as one channel, made by “Mix L + R” (the usual choice), “Left only” or “Right only” (when only one microphone should be used).</li>
-<li><kbd>M</kbd> switches between 2CH and 1CH. Export uses this setting.</li></ul>
+<li><kbd>Alt</kbd>+<kbd>M</kbd> switches between 2CH and 1CH. Export uses this setting.</li></ul>
 <h3>Polarity</h3>
 <p>Turns the waveform upside down. On its own it sounds the same, but when two microphones picked up the same sound and one is reversed (wiring, placement), mixing them makes the sound thin and the bass disappear. If the phase on the meters goes below 0 (red), or 1CH sounds thin, try “Invert L” or “Invert R”; when the phase is positive again, it is fixed. “Invert 1CH” reverses the mixed mono output.</p>
 
-<h3>Level of L and R</h3>
-<p>L LEVEL and R LEVEL raise or lower each channel alone by up to ±12 dB, to even out left and right (0.1 dB steps, <kbd>Shift</kbd> for fine turning, double-click for 0 dB). The waveform follows at once. In 1CH they set the balance of the two before they are made into one.</p>
+<h3>Trim of L and R</h3>
+<p>L TRIM and R TRIM raise or lower each channel alone by up to ±12 dB, to even out left and right (0.1 dB steps, <kbd>Shift</kbd> for fine turning, double-click for 0 dB). The waveform follows at once. In 1CH they set the balance of the two before they are made into one.</p>
 <h3>Pan of L and R</h3>
-<p><b>L PAN</b> and <b>R PAN</b> under the levels set where L and R are heard, each on its own (they are not linked). L100 is far left, C the centre, R100 far right.</p>
+<p><b>L PAN</b> and <b>R PAN</b> under the trims set where L and R are heard. L100 is far left, C the centre, R100 far right.</p>
 <ul>
 <li><b>2CH</b>: L starts at the left (L100) and R at the right (R100), as recorded. When two voices are split between the sides, bring both towards C to hear them in both ears.</li>
 <li><b>1CH</b>: there are no sides, so both are in the centre (C) and cannot be moved. Back in 2CH the earlier settings return.</li>
 </ul>
 <p>In the centre each side gets −3 dB, so a sound keeps about the same loudness as it moves. When L and R hold the same sound and both are in the centre, it gets about 3 dB louder: check the meters. Pan is not used when L and R are exported as separate files.</p>
+
+<h3>Volume of L and R</h3>
+<p>The sound goes through <b>trim → pan → volume</b>, then on to noise reduction and the other effects. The faders <b>L VOLUME</b> and <b>R VOLUME</b> set the left and the right side after the pan. Their scale follows the level meter: +12 dB at the top, <b>silence (−∞)</b> at the bottom. At first they are at 0 dB, which changes nothing. Double-click for 0 dB, right-click to type a value.</p>
+<ul>
+<li>The volume is set separately for <b>each deck, each block and the master</b>, whichever is chosen above the effects. With a block chosen it is the volume of this block only.</li>
+<li>With automation it can go down to silence, for example at the end of a piece.</li>
+<li>Above 0 dB a loud recording may go over 0 dBFS and distort: watch the OVER lamps, and use the limiter if needed.</li>
+<li>The volume comes before the compressor and the gate, so lowering it changes how they work. To change the level after the effects, use the gain under Limiter / output.</li>
+</ul>
+<h3>Linking L and R</h3>
+<p>With the button between the knobs or faders on (as it is at first), L and R move together: the same trim and volume, the pan mirrored. Turn it off to set them one by one; turned on again, R follows L.</p>
+<h3>Make a test signal</h3>
+<figure class="mid"><img src="images/tone_en.png" alt=""><figcaption>Test signal</figcaption></figure>
+<p>Channels → Make a test signal… makes 1 minute of a <b>sine tone</b> (1 kHz at first, 20 Hz to 20 kHz), <b>white noise</b> or <b>pink noise</b> and puts it on the chosen deck, to line up equipment or to check speakers and rooms.</p>
+<ul>
+<li><b>Level</b>: in dBFS. At first it is the reference level chosen below the meters (−18 dBFS for “0 VU = −18 dBFS”). For a tone it is what the digital meter shows, for noise the average (RMS).</li>
+<li><b>Channels</b>: stereo or mono. In stereo noise L and R are independent.</li>
+<li><b>Where</b>: at the cursor, at the start or at the end of the timeline. What comes after it moves later.</li>
+</ul>
 
 <h2 id="s13">13. Working the effects</h2>
 <p>The effects are worked with <b>knobs</b> and <b>switches</b> like studio equipment. They run in this order: channels → noise reduction → gate → EQ → de-esser → compressor → master gain → limiter → dither removal, and exports use them as set.</p>
@@ -211,15 +429,18 @@
 <tr><td>Back to the default</td><td>Double-click the knob</td></tr>
 <tr><td>Type a value</td><td>Right-click the knob → “Type a value…”</td></tr>
 <tr><td>On / off</td><td>The <b>ON</b> button at the top right of each effect (lit means on)</td></tr>
-<tr><td>Compare</td><td><kbd>Ctrl</kbd>+<kbd>B</kbd> plays without any effects (“EFFECTS BYPASSED” in the playback bar); press again to hear them. Export is not affected.</td></tr></table>
+<tr><td>Compare</td><td>Press <b>Effects off</b> at the top right of the effects (<kbd>Ctrl</kbd>+<kbd>B</kbd>): you hear the sound without any effect and the button turns red. It can be switched while playing. All settings are kept; press again to turn the effects back on. Export is not affected. To check a single effect, switch off its own ON.</td></tr></table>
 <p>The number under a knob is its value. Stepped knobs (compressor ratio, high-pass slope) stop at set values.</p>
 <h3>Presets (saving and using settings)</h3>
-<p>Keep the effect settings under a name and use them again with other recordings: interviews in the same room with the same microphones, a meeting recorded every week, and so on. The controls are at the top right of the effect tabs.</p>
+<p>Keep settings under a name and use them again: for interviews in the same room with the same microphones, a meeting recorded every week, and so on. The <b>effects</b> and <b>old recordings to high resolution</b> have presets of their own.</p>
+<figure class="small"><img src="images/preset_en.png" alt="" style="width:62%"><figcaption>Saving a preset: choose where it is kept</figcaption></figure>
 <table class="wrap">
-<tr><td>Save…</td><td>Keeps everything on the tabs under a name: channels, noise reduction, gate, EQ, de-esser, compressor, master gain, limiter and dither removal. An existing name is replaced after asking. Effects → “Save the effect settings as a preset…” does the same.</td></tr>
-<tr><td>Using</td><td>Choose a preset in the Preset list and its settings are used. The audio files do not change, and it can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). Effects → Use a preset has them too.</td></tr>
-<tr><td>Learned noise</td><td>Noise is different in every recording, so it is normally not kept. For recordings in the same place with the same microphones, tick “Include the learned noise” when saving. A preset without one keeps the noise learned in the current project.</td></tr>
-<tr><td>“…” button</td><td>Rename or delete a preset, save one as a file (to take it to another PC), add one from a file, open the presets folder.</td></tr></table>
+<tr><td>Save</td><td>At the top right of the effect tabs, or in the window for old recordings. Give a name and choose <b>where it is kept</b>. An existing name is replaced after asking.</td></tr>
+<tr><td>In the application</td><td>On this PC, for every project.</td></tr>
+<tr><td>In this project</td><td>In the project file, so it is there on another PC too. It is written when you save the project.</td></tr>
+<tr><td>Using</td><td>Choose one in the Preset list; those of the application and those of this project are listed apart. For the effects, Effects → Use a preset has them too, and it can be undone (<kbd>Ctrl</kbd>+<kbd>Z</kbd>). The audio files do not change.</td></tr>
+<tr><td>Manage</td><td>Rename, delete, copy between application and project, save one as a file (to take it to another PC), add one from a file, open the presets folder.</td></tr>
+<tr><td>Learned noise</td><td>Noise is different in every recording, so it is normally not kept in an effect preset. For recordings in the same place with the same microphones, tick “Include the learned noise” when saving. A preset without one keeps the noise learned in the current project.</td></tr></table>
 
 <h2 id="s14">14. Noise reduction</h2>
 <figure><img src="images/fx_noise_en.png" alt=""><figcaption>The Noise reduction tab</figcaption></figure>
@@ -247,6 +468,7 @@
 <figure><img src="images/fx_eq_en.png" alt=""><figcaption>The EQ tab: the graph on the left, six bands on the right</figcaption></figure>
 <p>Raises or lowers frequencies to shape the tone. There are six bands, each of a chosen type.</p>
 <ul><li>Drag a numbered point in the graph: across changes the frequency, up and down the gain. The wheel over a point changes its width (Q).</li>
+<li>While playing, a <b>frequency analyzer</b> is drawn behind the curve: <b>L in blue, R in orange</b>, with its scale (dBFS) on the right. It shows the sound after this EQ, so you see what the bands do. It is the sound of the deck, block or master chosen under “Effects of”.</li>
 <li>The knobs of each band (FREQ, GAIN, Q or SLOPE) do the same; moving one turns its band on. The numbered buttons turn bands on and off.</li>
 <li>ON at the top right switches the whole EQ; Reset goes back to the start.</li></ul>
 <table class="wrap">
@@ -295,12 +517,15 @@
 <p>While it is ON, export adds no dither to the silent parts when it writes 16 or 24 bit.</p>
 
 <h2 id="s20">20. Meters</h2>
-<figure class="small"><img src="images/meters_en.png" alt="" style="width:46%"><figcaption>Meters: 0 VU reference, VU meters, digital meter, phase and loudness</figcaption></figure>
+<figure class="small"><img src="images/meters_en.png" alt="" style="width:46%"><figcaption>Meters: VU meters, digital meter, phase, loudness and 0 VU reference</figcaption></figure>
 <p>The meters show the sound after the effects, as it will be exported.</p>
+<h3>Narrow meters</h3>
+<figure class="small"><img src="images/meters_narrow_en.png" alt="" style="width:24%"><figcaption>Narrow meters</figcaption></figure>
+<p>Drag the border left of the meters to the right to make them narrower. The needles then go and everything is digital: at both sides of the digital meter stand <b>VU bars that move as the needles do</b> (L at the far left, R at the far right), with the same scale from −20 to +3; the part above 0 is red. The numbers stand in two columns at the left: digital (dBFS) in the text color, then VU in cream. The phase shows only its bar from −1 to +1. Drag the border back to the left for the needles.</p>
 <h3>VU meters (top)</h3>
-<p>They move like the VU meters of analog equipment (the needle takes 300 ms), close to how loud the sound feels. Choose at the very top which digital level reads 0 VU; usually <b>0 VU = −18 dBFS</b> (−20 for film, −14 for loud music). The needle swinging up to about 0 VU on the loud parts is a good level. The <b>PEAK</b> lamp lights when a peak goes above −2 dBFS, before clipping.</p>
+<p>They move like the VU meters of analog equipment (the needle takes 300 ms), close to how loud the sound feels. Choose at the very bottom which digital level reads 0 VU; usually <b>0 VU = −18 dBFS</b> (−20 for film, −14 for loud music). The needle swinging up to about 0 VU on the loud parts is a good level. The <b>PEAK</b> lamp lights when a peak goes above −2 dBFS, before clipping.</p>
 <h3>Digital meter (below)</h3>
-<p>Shows the highest sample (sample peak) in dBFS. 0 dBFS is the digital top; above it the sound clips. Green up to −12 dBFS, yellow up to −3 dBFS, red above. The white line holds the highest value for a moment. The number is the highest value since playback started; <b>OVER</b> lights when the top was reached. Click them (or press <kbd>R</kbd>) to reset.</p>
+<p>Shows the highest sample (sample peak) in dBFS. 0 dBFS is the digital top; above it the sound clips. The chosen reference level (0 VU) is marked on the digital meter too. Choosing another one at the bottom moves the mark and the colours. Green up to the reference, yellow from there to −3 dBFS, red above. The white line holds the highest value for a moment. The number is the highest value since playback started; <b>OVER</b> lights when the top was reached. Click them (or press <kbd>R</kbd>) to reset.</p>
 <h3>Phase (2CH)</h3>
 <p>The goniometer shows L and R as a cloud of points (a thin vertical line is close to mono, a round cloud is wide stereo, a horizontal spread means L and R are out of phase). The bar below is the phase correlation: +1 is mono, near 0 is wide stereo, <b>below 0 (red)</b> means L and R cancel each other (<a href="#s12">chapter 12</a>).</p>
 <h3>Loudness (LUFS)</h3>
@@ -308,13 +533,20 @@
 
 <h2 id="s21">21. Export</h2>
 <figure class="mid"><img src="images/export_en.png" alt=""><figcaption>Export</figcaption></figure>
-<p>File → Export… (<kbd>Ctrl</kbd>+<kbd>E</kbd>).</p>
+<p>File → Export… (<kbd>Ctrl</kbd>+<kbd>M</kbd>).</p>
 <ul><li><b>Range</b>: the whole program or the selection only.</li>
 <li><b>File</b>: folder and name (the extension follows the format).</li>
 <li><b>Formats</b>: tick WAV, AIFF and MP3 to write them all in one pass. WAV and AIFF have their own sample rate and bit depth; values other than the project's are converted in high quality.</li>
 <li><b>Dither</b>: when reducing to 16 or 24 bit, a tiny noise is added so quiet sounds do not get grainy. Normally leave it on.</li>
 <li><b>MP3</b>: written at 44.1 or 48 kHz. Constant 192–320 kbps, or variable V0–V2, give high quality.</li></ul>
-<p>Exports always include the effects (the Ctrl+B bypass is for playback only), and the channels follow the project (2CH / 1CH). Export shares the work over all CPU cores, so it finishes much faster than real time.</p>
+<p>Exports always include the effects (“Effects off” is for playback only), and the channels follow the project (2CH / 1CH). Export shares the work over all CPU cores, so it finishes much faster than real time.</p>
+<h3>High speed and highest quality</h3>
+<table class="wrap"><tr><td>High speed</td><td>Shares the work over all CPU cores. Good enough for everyday use.</td></tr>
+<tr><td>Highest quality</td><td>Keeps the loss from exporting as small as it can be: one unbroken pass, the sample rate converted in 64 bit, dither at 16 bit (44.1 / 48 kHz) shaped so it is heard least, and the most careful MP3 encoding. If the sound would clip between the samples, the whole file is turned down just enough, and you are told by how much. It takes several times longer.</td></tr></table>
+<p>What the format itself does (MP3 compression, the steps of 16 bit) stays in both. For the best sound choose a WAV of 32-bit float or 24 bit at the project's sample rate.</p>
+<h3>Each group as its own file</h3>
+<p>Blocks → “Export by block…” (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd>) writes a file for each group, and for each block without a group. Tick the ones you want; the files can be numbered in the order of the program. Crossfades with neighbours are left out, so each file has its sound to the very ends.</p>
+<figure class="mid"><img src="images/units_en.png" alt=""><figcaption>Exporting by block</figcaption></figure>
 <h3>L and R as two mono files</h3>
 <p>Channels → “Export L and R as two mono files…” (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>) writes the left and the right channel as a 1CH file each. “_L” and “_R” are added to the name. Formats and range work as in the normal export.</p>
 
@@ -324,6 +556,10 @@
 <li>Do not move or delete the original files. If one is missing when you open the project, Tapecut asks whether to look for it. Missing parts play as silence and show red hatching.</li>
 <li>Keep the project and its audio in one folder and you can move the folder: Tapecut also looks for files relative to the project.</li>
 <li>If there are unsaved changes when you close, Tapecut asks whether to save them.</li></ul>
+
+<h3>Memo</h3>
+<figure class="small"><img src="images/memo_en.png" alt="" style="width:55%"><figcaption>The memo window</figcaption></figure>
+<p>Window → Memo (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd>) opens a page for notes about the project. It can stay open while you edit. The memo is saved with the project and is there when you open it again.</p>
 
 <h2 id="s23">23. Settings</h2>
 <figure class="mid"><img src="images/settings_en.png" alt=""><figcaption>Tools → Settings… (<kbd>Ctrl</kbd>+<kbd>,</kbd>)</figcaption></figure>
@@ -340,28 +576,31 @@
 <h2 id="s24">24. Keyboard shortcuts</h2>
 <p>Help → Keyboard shortcuts (<kbd>F1</kbd>) lists them all. The main ones:</p>
 <table class="wrap">
-<tr><th>Playback</th><td><kbd>Space</kbd> play / stop, <kbd>Enter</kbd> from the selection start, <kbd>Shift</kbd>+<kbd>Space</kbd> to the end, <kbd>P</kbd> around the cursor, <kbd>L</kbd> loop, <kbd>Ctrl</kbd>+<kbd>B</kbd> without effects</td></tr>
-<tr><th>Moving</th><td><kbd>Home</kbd> / <kbd>End</kbd>, <kbd>←</kbd> / <kbd>→</kbd> 1 s, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> 10 ms, <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> cuts, <kbd>[</kbd> / <kbd>]</kbd> selection start / end, <kbd>PageUp</kbd> / <kbd>PageDown</kbd></td></tr>
-<tr><th>Selecting</th><td><kbd>I</kbd> / <kbd>O</kbd> start / end, <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Esc</kbd></td></tr>
-<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> normalize (average), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd> remove DC offset, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> momentary peak reduction, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
-<tr><th>Markers</th><td><kbd>K</kbd> add, <kbd>,</kbd> / <kbd>.</kbd> previous / next marker, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> marker list (in the list: <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete, <kbd>Enter</kbd> play)</td></tr>
-<tr><th>View</th><td><kbd>↑</kbd> / <kbd>↓</kbd> zoom, <kbd>Ctrl</kbd>+<kbd>9</kbd> / <kbd>0</kbd> selection / everything, <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> vertical zoom, <kbd>Ctrl</kbd>+<kbd>8</kbd> / <kbd>7</kbd> fit / reset vertically, <kbd>R</kbd> reset meters, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> panel on the right, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> media explorer (in the list: <kbd>Space</kbd> listen)</td></tr>
-<tr><th>Other</th><td><kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd> effect tabs, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export L / R, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>
+<tr><th>Playback</th><td><kbd>Space</kbd> play / stop, <kbd>J</kbd> / <kbd>K</kbd> / <kbd>L</kbd> backward / stop / forward (press again: faster), <kbd>Enter</kbd> from the selection start, <kbd>Shift</kbd>+<kbd>Space</kbd> to the end, <kbd>Shift</kbd>+<kbd>K</kbd> around the cursor, <kbd>Ctrl</kbd>+<kbd>L</kbd> loop, <kbd>Ctrl</kbd>+<kbd>B</kbd> effects off</td></tr>
+<tr><th>Moving</th><td><kbd>Home</kbd> / <kbd>End</kbd>, <kbd>←</kbd> / <kbd>→</kbd> 1 s, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> 10 ms, <kbd>↑</kbd> / <kbd>↓</kbd> cuts, <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> markers, cuts, selection edges, <kbd>Shift</kbd>+<kbd>I</kbd> / <kbd>Shift</kbd>+<kbd>O</kbd> selection start / end, <kbd>PageUp</kbd> / <kbd>PageDown</kbd></td></tr>
+<tr><th>Selecting</th><td><kbd>I</kbd> / <kbd>O</kbd> start / end, <kbd>X</kbd> clip, <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd> all, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>A</kbd> / <kbd>Esc</kbd> none</td></tr>
+<tr><th>Tools</th><td><kbd>V</kbd> selection, <kbd>T</kbd> range, <kbd>A</kbd> everything from here on, <kbd>B</kbd> ripple, <kbd>C</kbd> scissors, <kbd>E</kbd> eraser, <kbd>P</kbd> level, <kbd>S</kbd> scrub, <kbd>H</kbd> hand, <kbd>Z</kbd> magnifier</td></tr>
+<tr><th>Editing</th><td><kbd>Delete</kbd> / <kbd>Shift</kbd>+<kbd>Delete</kbd> / <kbd>'</kbd> delete, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>/</kbd> duplicate, <kbd>;</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>Ctrl</kbd>+<kbd>K</kbd> split, <kbd>Alt</kbd>+<kbd>I</kbd> / <kbd>Alt</kbd>+<kbd>O</kbd> fade in / out, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> crossfade, <kbd>G</kbd> gain, <kbd>Alt</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Alt</kbd>+<kbd>A</kbd> normalize (average), <kbd>Alt</kbd>+<kbd>S</kbd> time shift, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> old recording to high resolution, <kbd>Alt</kbd>+<kbd>D</kbd> remove DC offset, <kbd>Alt</kbd>+<kbd>K</kbd> momentary peak reduction, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td></tr>
+<tr><th>Blocks</th><td><kbd>Ctrl</kbd>+<kbd>K</kbd> split, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> selection into a block, <kbd>Ctrl</kbd>+<kbd>J</kbd> join, <kbd>Ctrl</kbd>+<kbd>G</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> group / ungroup, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>]</kbd> move earlier / later, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>E</kbd> export each group, <kbd>Alt</kbd>+<kbd>0</kbd> block list</td></tr>
+<tr><th>Sequences and decks</th><td><kbd>Ctrl</kbd>+<kbd>PageUp</kbd> / <kbd>PageDown</kbd> previous / next sequence, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd> dual deck, <kbd>D</kbd> the other deck, <kbd>Shift</kbd>+<kbd>D</kbd> blocks to the other deck, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>M</kbd> master track, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>A</kbd> automation</td></tr>
+<tr><th>Markers</th><td><kbd>M</kbd> add, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> / <kbd>Shift</kbd>+<kbd>M</kbd> previous / next marker, <kbd>Alt</kbd>+<kbd>8</kbd> marker list (in the list: <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete, <kbd>Enter</kbd> play)</td></tr>
+<tr><th>View</th><td><kbd>=</kbd> / <kbd>-</kbd> zoom, <kbd>Ctrl</kbd>+<kbd>9</kbd> selection, <kbd>\</kbd> everything, <kbd>Alt</kbd>+<kbd>=</kbd> / <kbd>-</kbd> vertical zoom, <kbd>Ctrl</kbd>+<kbd>8</kbd> / <kbd>7</kbd> fit / reset vertically, <kbd>R</kbd> reset meters, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> panel on the left, <kbd>Alt</kbd>+<kbd>9</kbd> media explorer (in the list: <kbd>Space</kbd> listen)</td></tr>
+<tr><th>Other</th><td><kbd>Alt</kbd>+<kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd> effect tabs, <kbd>Shift</kbd>+<kbd>P</kbd> learn noise, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>M</kbd> export, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export L / R, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> memo, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> shortcut list, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>
 
 <h2 id="s25">25. Troubleshooting</h2>
 <table class="wrap">
 <tr><th>Problem</th><th>What to check</th></tr>
 <tr><td>No sound</td><td>The output device in Settings, the Windows volume, whether the time in the playback bar runs. If the meters move, Tapecut is playing.</td></tr>
-<tr><td>Clicks at cuts</td><td>Is “At a cut” set to Hard cut? Put the cursor on the cut and press <kbd>X</kbd> for a crossfade.</td></tr>
+<tr><td>Clicks at cuts</td><td>Is “At a cut” set to Hard cut? Put the cursor on the cut and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> for a crossfade.</td></tr>
 <tr><td>The export clips</td><td>Did OVER light on the digital meter? Turn the limiter on with the ceiling at −1 dBFS.</td></tr>
 <tr><td>1CH sounds thin or quiet</td><td>Is the phase on the meters below 0? Invert L or R on the Channels tab.</td></tr>
 <tr><td>Noise reduction makes the voice strange</td><td>Lower REDUCTION and SENSITIVITY. Check that the learned part had only noise, and learn again.</td></tr>
 <tr><td>Red hatching on the waveform</td><td>The original audio file was not found. Open the project again and point to the file.</td></tr>
-<tr><td>An effect does nothing</td><td>Is its ON lit? Is Ctrl+B (bypass) on?</td></tr>
+<tr><td>An effect does nothing</td><td>Is its ON lit? Is “Effects off” (<kbd>Ctrl</kbd>+<kbd>B</kbd>) red?</td></tr>
 <tr><td>“Windows protected your PC”</td><td>Check that the installer is signed by Fukuoka Shimin Hall Service, Inc., then choose “More info” → “Run anyway”.</td></tr></table>
 
 <h2 id="s26">26. License and contact</h2>
-<p>Tapecut is free, open-source software (GNU General Public License version 3). It is provided “as is”, without warranty; keep the original files of important recordings. The licences of the bundled software (LAME, libsamplerate, minimp3, Qt) are in the <code>licenses</code> folder of the installation.</p>
+<p>Tapecut is free, open-source software (GNU General Public License version 3). It is provided “as is”, without warranty; keep the original files of important recordings. The licences of the bundled software (LAME, libsamplerate, minimp3, Rubber Band Library, Qt) are in the <code>licenses</code> folder of the installation.</p>
 <table class="wrap"><tr><th>Web page</th><td>https://apps.fhs.co.jp/tapecut/en/</td></tr><tr><th>Source code</th><td>https://github.com/toshiyaaa/Tapecut</td></tr><tr><th>Contact</th><td>apps@fhs.fukuoka.jp</td></tr></table>
 <p class="foot">Tapecut © 2026 TOSHIYA INOUE · Distributed by Fukuoka Shimin Hall Service, Inc.<br>Product and standard names are trademarks or registered trademarks of their owners.</p>
 </body></html>

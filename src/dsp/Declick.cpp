@@ -300,7 +300,7 @@ std::vector<Task> tasksFor(const RenderPlan& plan, int64_t a, int64_t b, int64_t
 // Reads each piece with `margin` more on both sides (orig) and lets `search` change it (buf).
 template <typename Search>
 std::vector<Click> searchAll(const RenderPlan& plan, int64_t a, int64_t b, int64_t part, int64_t margin, Click::Kind kind,
-                             const Search& search, std::atomic<int>* progress, std::atomic<bool>* cancel)
+                             const Search& search, std::atomic<int>* progress, std::atomic<bool>* cancel, int already)
 {
     const std::vector<Task> tasks = tasksFor(plan, a, b, part);
     std::vector<Click> clicks;
@@ -351,7 +351,7 @@ std::vector<Click> searchAll(const RenderPlan& plan, int64_t a, int64_t b, int64
             }
             ++done;
             if (progress)
-                *progress = int(done.load() * 1000 / tasks.size());
+                *progress = already + int(done.load() * 500 / tasks.size()); // the two searches are half each
         }
     };
     std::vector<std::thread> pool;
@@ -541,7 +541,7 @@ std::vector<Click> findClicks(const RenderPlan& plan, int rate, int64_t a, int64
     auto clicks = searchAll(plan, a, b, int64_t(rate) * 8, margin, Click::Kind::Needle,
                             [&](std::vector<float>& buf, int64_t from, int64_t to, std::vector<Found>& found) {
                                 searchPart(buf, from, to, margin, rate, found, cancel);
-                            }, progress, cancel);
+                            }, progress, cancel, 0);
     sortByTime(clicks);
     return clicks;
 }
@@ -558,7 +558,7 @@ std::vector<Click> findHits(const RenderPlan& plan, int rate, int64_t a, int64_t
                           [&](std::vector<float>& buf, int64_t from, int64_t to, std::vector<Found>& found) {
                               const std::vector<float> x = buf;
                               searchHits(x, buf, from, to, rate, found, cancel);
-                          }, progress, cancel);
+                          }, progress, cancel, 500);
     sortByTime(hits);
     return hits;
 }

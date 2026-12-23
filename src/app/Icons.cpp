@@ -110,6 +110,70 @@ void draw(QPainter& p, const QString& n, const QColor& c)
         p.drawLine(QPointF(12, 3), QPointF(12, 21));
         fillPoly({{3, 12}, {8, 8}, {8, 16}});
         fillPoly({{21, 12}, {16, 8}, {16, 16}});
+    } else if (n == u"toolMove") {
+        fillPoly({{6, 2.5}, {6, 19}, {10, 15.2}, {12.8, 21.5}, {15.6, 20.2}, {12.9, 14.2}, {18.2, 14.2}});
+    } else if (n == u"toolRange") { // an I-beam
+        p.drawLine(QPointF(12, 5), QPointF(12, 19));
+        p.drawPolyline(QPolygonF({{8, 3.5}, {10.5, 3.5}, {12, 5}, {13.5, 3.5}, {16, 3.5}}));
+        p.drawPolyline(QPolygonF({{8, 20.5}, {10.5, 20.5}, {12, 19}, {13.5, 20.5}, {16, 20.5}}));
+    } else if (n == u"toolForward") { // everything from here on
+        p.drawRect(QRectF(2.5, 7, 6, 10));
+        p.drawLine(QPointF(11.5, 12), QPointF(18, 12));
+        fillPoly({{22, 12}, {16.5, 7.5}, {16.5, 16.5}});
+    } else if (n == u"toolRipple") { // an edge that takes the rest along
+        p.drawPolyline(QPolygonF({{9, 4}, {5, 4}, {5, 20}, {9, 20}}));
+        p.drawLine(QPointF(9, 12), QPointF(17, 12));
+        fillPoly({{21.5, 12}, {16, 7.5}, {16, 16.5}});
+    } else if (n == u"toolRazor") { // scissors
+        p.drawEllipse(QPointF(6, 6.5), 2.8, 2.8);
+        p.drawEllipse(QPointF(6, 17.5), 2.8, 2.8);
+        p.drawLine(QPointF(8.2, 8.3), QPointF(20.5, 18));
+        p.drawLine(QPointF(8.2, 15.7), QPointF(20.5, 6));
+    } else if (n == u"toolLevel") {
+        p.drawLine(QPointF(4, 12), QPointF(20, 12));
+        fillPoly({{12, 1.5}, {7.8, 7.5}, {16.2, 7.5}});
+        fillPoly({{12, 22.5}, {7.8, 16.5}, {16.2, 16.5}});
+    } else if (n == u"toolErase") {
+        p.drawPolygon(QPolygonF({{9, 19}, {3.5, 13.5}, {13, 4}, {20, 11}, {12, 19}}));
+        p.drawLine(QPointF(8.3, 8.7), QPointF(15.3, 15.7));
+        p.drawLine(QPointF(9, 20), QPointF(20.5, 20));
+    } else if (n == u"toolScrub") { // a loudspeaker over a track
+        fillPoly({{4, 6.5}, {7, 6.5}, {11, 3}, {11, 14}, {7, 10.5}, {4, 10.5}});
+        p.drawArc(QRectF(9.5, 5, 7, 7), -60 * 16, 120 * 16);
+        p.drawArc(QRectF(8, 2.5, 12, 12), -55 * 16, 110 * 16);
+        p.drawLine(QPointF(6, 19), QPointF(18, 19));
+        fillPoly({{2.5, 19}, {6.5, 16.2}, {6.5, 21.8}});
+        fillPoly({{21.5, 19}, {17.5, 16.2}, {17.5, 21.8}});
+    } else if (n == u"toolHand") {
+        QPainterPath hand(QPointF(7.5, 13));
+        hand.lineTo(4.8, 10.6);
+        hand.quadTo(3, 10.8, 3.8, 12.8);
+        hand.lineTo(8, 19);
+        hand.quadTo(9.2, 21, 12, 21);
+        hand.lineTo(14, 21);
+        hand.quadTo(18.8, 21, 18.8, 16);
+        hand.lineTo(18.8, 7.5);
+        p.drawPath(hand);
+        p.drawLine(QPointF(7.5, 13), QPointF(7.5, 5));
+        p.drawLine(QPointF(11.3, 11), QPointF(11.3, 3));
+        p.drawLine(QPointF(15.1, 11), QPointF(15.1, 4));
+    } else if (n == u"toolZoom") {
+        p.drawEllipse(QPointF(10, 10), 6, 6);
+        p.drawLine(QPointF(14.5, 14.5), QPointF(20.5, 20.5));
+    } else if (n == u"faster") {
+        fillPoly({{3, 5}, {12, 12}, {3, 19}});
+        fillPoly({{12, 5}, {21, 12}, {12, 19}});
+    } else if (n == u"fasterBack") {
+        fillPoly({{21, 5}, {12, 12}, {21, 19}});
+        fillPoly({{12, 5}, {3, 12}, {12, 19}});
+    } else if (n == u"playReturn") { // play, and back to where it began
+        p.drawLine(QPointF(4, 4), QPointF(4, 20));
+        p.drawPolyline(QPolygonF({{8, 7}, {19, 7}, {19, 16}, {12, 16}}));
+        fillPoly({{7, 16}, {12.5, 11.8}, {12.5, 20.2}});
+    } else if (n == u"playStay") { // play, and stay there
+        p.drawLine(QPointF(3.5, 12), QPointF(12, 12));
+        fillPoly({{16.5, 12}, {11, 7.8}, {11, 16.2}});
+        p.drawLine(QPointF(20, 4), QPointF(20, 20));
     } else if (n == u"undo" || n == u"redo") {
         p.save();
         if (n == u"redo") {
@@ -156,6 +220,9 @@ void draw(QPainter& p, const QString& n, const QColor& c)
     } else if (n == u"invert") {
         p.drawEllipse(QPointF(12, 12), 7.5, 7.5);
         p.drawLine(QPointF(6, 18), QPointF(18, 6));
+    } else if (n == u"link") { // two links of a chain
+        p.drawRoundedRect(QRectF(2.5, 8.5, 11, 7), 3.5, 3.5);
+        p.drawRoundedRect(QRectF(10.5, 8.5, 11, 7), 3.5, 3.5);
     } else if (n == u"mono") {
         p.drawEllipse(QPointF(12, 12), 7.5, 7.5);
         p.drawText(QRectF(4, 4, 16, 16), Qt::AlignCenter, QStringLiteral("1"));
@@ -185,11 +252,29 @@ void draw(QPainter& p, const QString& n, const QColor& c)
         for (int i = 0; i < 8; ++i)
             p.drawLine(QPointF(4.5 + i * 2.15, 13 - h[i] / 2.0), QPointF(4.5 + i * 2.15, 13 + h[i] / 2.0));
         fillPoly({{8.5, 2}, {13.5, 2}, {11, 4.6}});
+    } else if (n == u"restore") {
+        // A record, with a sparkle at its corner
+        p.drawEllipse(QPointF(10.5, 13.5), 8, 8);
+        p.drawEllipse(QPointF(10.5, 13.5), 2.4, 2.4);
+        fillPoly({{19, 1.5}, {20.2, 4.8}, {23.5, 6}, {20.2, 7.2}, {19, 10.5}, {17.8, 7.2}, {14.5, 6}, {17.8, 4.8}});
+    } else if (n == u"timeShift") {
+        // A clock with an arrow both ways under it
+        p.drawEllipse(QPointF(12, 8.8), 6.3, 6.3);
+        p.drawPolyline(QPolygonF({{12, 5.2}, {12, 8.8}, {14.6, 10.2}}));
+        p.drawLine(QPointF(5, 19.5), QPointF(19, 19.5));
+        fillPoly({{2.5, 19.5}, {6.5, 16.8}, {6.5, 22.2}});
+        fillPoly({{21.5, 19.5}, {17.5, 16.8}, {17.5, 22.2}});
+    } else if (n == u"panelFold" || n == u"panelOpen") {
+        // The panel at the left with an arrow: into the edge (fold) or out of it (open)
+        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2, 2);
+        p.drawLine(QPointF(8.5, 4.5), QPointF(8.5, 19.5));
+        const double tip = n == u"panelFold" ? 12.5 : 16.5, back = n == u"panelFold" ? 16.0 : 13.0;
+        p.drawPolyline(QPolygonF({QPointF(back, 8.5), QPointF(tip, 12), QPointF(back, 15.5)}));
     } else if (n == u"sidePanel") {
         p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2, 2);
-        p.drawLine(QPointF(14, 4.5), QPointF(14, 19.5));
-        p.drawLine(QPointF(16, 8.5), QPointF(18.5, 8.5));
-        p.drawLine(QPointF(16, 12), QPointF(18.5, 12));
+        p.drawLine(QPointF(10, 4.5), QPointF(10, 19.5));
+        p.drawLine(QPointF(5.5, 8.5), QPointF(8, 8.5));
+        p.drawLine(QPointF(5.5, 12), QPointF(8, 12));
     }
 }
 

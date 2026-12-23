@@ -2,6 +2,7 @@
 #include "Exporter.h"
 
 #include "../dsp/Chain.h"
+#include "FineResampler.h"
 #include "Resampler.h"
 
 #include <QCoreApplication>
@@ -25,20 +26,14 @@ static int64_t alignDown(int64_t v, int64_t grid)
     return (v % grid != 0 && v < 0) ? (q - 1) * grid : q * grid;
 }
 
-std::vector<float> renderRange(const RenderPlan& plan, const ChainParamsPtr& params, int rate, int64_t from, int64_t to,
-                               int64_t warmup, int* channels)
+// `feed` puts the timeline from a place on through the effects, `latency` frames late
+static std::vector<float> renderThrough(const std::function<void(int64_t, float*, float*, int)>& feed, int latency, int outCh, int64_t from, int64_t to,
+                                        int64_t warmup)
 {
-    Chain chain(rate);
-    chain.setParams(params);
-    chain.reset();
-    const int latency = Chain::latencyFor(rate);
     const int64_t feedStart = alignDown(from - warmup - latency, Chain::frameGrid());
     // Output index j of the chain is input time feedStart + j - latency.
     const int64_t skip = from - feedStart + latency;
     const int64_t feedEnd = to + latency;
-    const int outCh = params->outChannels == 1 ? 1 : 2;
-    if (channels)
-        *channels = outCh;
     std::vector<float> out;
     out.reserve(size_t((to - from) * outCh));
     constexpr int kBlock = 8192;
@@ -46,8 +41,7 @@ std::vector<float> renderRange(const RenderPlan& plan, const ChainParamsPtr& par
     int64_t produced = 0; // chain outputs so far
     for (int64_t pos = feedStart; pos < feedEnd; pos += kBlock) {
         const int n = int(std::min<int64_t>(kBlock, feedEnd - pos));
-        plan.render(pos, n, L.data(), R.data());
-        chain.process(L.data(), R.data(), n);
+        feed(pos, L.data(), R.data(), n);
         for (int i = 0; i < n; ++i, ++produced) {
             if (produced < skip)
                 continue;
@@ -59,10 +53,96 @@ std::vector<float> renderRange(const RenderPlan& plan, const ChainParamsPtr& par
     return out;
 }
 
-ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>& progress, std::atomic<bool>* cancel)
+std::vector<float> renderRange(const RenderPlan& plan, const ChainParamsPtr& params, int rate, int64_t from, int64_t to,
+                               int64_t warmup, int* channels)
+{
+    Chain chain(rate);
+    chain.setParams(params);
+    chain.reset();
+    const int outCh = params->outChannels == 1 ? 1 : 2;
+    if (channels)
+        *channels = outCh;
+    return renderThrough([&](int64_t pos, float* L, float* R, int n) {
+        plan.render(pos, n, L, R);
+        chain.process(L, R, n, pos);
+    }, Chain::latencyFor(rate), outCh, from, to, warmup);
+}
+
+std::vector<float> renderRange(const ProgramPtr& program, int rate, int64_t from, int64_t to, int64_t warmup, int* channels)
+{
+    ProgramRenderer all(rate, program);
+    const int outCh = program->last()->outChannels == 1 ? 1 : 2;
+    if (channels)
+        *channels = outCh;
+    return renderThrough([&](int64_t pos, float* L, float* R, int n) { all.process(pos, L, R, n); }, all.latency(), outCh, from, to, warmup);
+}
+
+namespace {
+// Takes the place of a file: only how high it goes
+class PeakWriter : public AudioWriter {
+public:
+    explicit PeakWriter(int channels) : m_channels(channels), m_peak(channels) {}
+    bool write(const float* in, int64_t frames) override { m_peak.add(in, frames); return m_channels > 0; }
+    bool finish() override { return true; }
+    double peak() const { return m_peak.peak(); }
+
+private:
+    int m_channels;
+    TruePeak m_peak;
+};
+} // namespace
+
+static AutoLanesPtr withoutPan(const AutoLanesPtr& lanes)
+{
+    return lanesWhere(lanes, [](const AutoParam& a) { return a.value != &ChainParams::panL && a.value != &ChainParams::panR; });
+}
+
+// `peaks`: nothing is written, the highest level of each file comes back. `gains`: one for each file.
+static ExportResult runPass(const ExportJob& jobIn, const std::function<void(double)>& progress, std::atomic<bool>* cancel,
+                            std::vector<double>* peaks, const std::vector<double>& gains);
+
+ExportResult runExport(const ExportJob& job, const std::function<void(double)>& progress, std::atomic<bool>* cancel)
+{
+    if (!job.highQuality)
+        return runPass(job, progress, cancel, nullptr, {});
+    QElapsedTimer timer;
+    timer.start();
+    std::vector<double> gains(job.targets.size(), 1.0), peaks;
+    const auto clips = [](const ExportTarget& t) { return t.format.type == FileType::Mp3 || t.format.sampleFormat != SampleFormat::Float32; };
+    double lowered = 0;
+    const bool measure = std::any_of(job.targets.begin(), job.targets.end(), clips);
+    if (measure) { // on all cores: only the level is wanted
+        const ExportResult r = runPass(job, [&](double v) { if (progress) progress(v * 0.2); }, cancel, &peaks, {});
+        if (!r.ok)
+            return r;
+        for (size_t i = 0; i < gains.size(); ++i) {
+            const double most = std::pow(10.0, -0.1 / 20.0); // -0.1 dB true peak
+            if (clips(job.targets[i]) && peaks[i] > most) {
+                gains[i] = most / peaks[i];
+                lowered = std::max(lowered, -20.0 * std::log10(gains[i]));
+            }
+        }
+    }
+    ExportJob fine = job;
+    fine.singlePass = true;
+    for (ExportTarget& t : fine.targets)
+        t.format.fine = true;
+    ExportResult r = runPass(fine, [&](double v) { if (progress) progress(measure ? 0.2 + v * 0.8 : v); }, cancel, nullptr, gains);
+    r.seconds = timer.elapsed() / 1000.0;
+    r.loweredDb = lowered;
+    return r;
+}
+
+static ExportResult runPass(const ExportJob& jobIn, const std::function<void(double)>& progress, std::atomic<bool>* cancel,
+                            std::vector<double>* peaks, const std::vector<double>& gains)
 {
     // LISTEN on the de-esser is only for setting it up: never in a file.
     ExportJob job = jobIn;
+    if (job.program) {
+        job.program = job.program->with([](ChainParams& p, bool) { p.deListen = false; });
+        job.plan = job.program->dry;
+        job.params = job.program->last();
+    }
     if (job.params && job.params->deListen) {
         auto p = std::make_shared<ChainParams>(*job.params);
         p->deListen = false;
@@ -76,7 +156,17 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
         p->outChannels = 2;
         p->panL = -100;
         p->panR = 100;
+        p->autom = withoutPan(p->autom);
         job.params = p;
+        if (job.program)
+            job.program = job.program->with([](ChainParams& q, bool last) {
+                if (last) {
+                    q.outChannels = 2;
+                    q.panL = -100;
+                    q.panR = 100;
+                    q.autom = withoutPan(q.autom);
+                }
+            });
     }
     ExportResult result;
     QElapsedTimer timer;
@@ -94,6 +184,8 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
         ExportTarget target;
         std::unique_ptr<AudioWriter> writer;
         std::unique_ptr<Resampler> resampler;
+        std::unique_ptr<FineResampler> fine;
+        float gain = 1.0f;
         size_t next = 0;
         int64_t written = 0; // project frames
         QString error;
@@ -106,13 +198,20 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
         o->target.format.channels = fileCh;
         o->target.format.keepSilence = job.params->drOn; // dither removal: no dither on digital silence
         QString err;
-        o->writer = createWriter(t.path, o->target.format, &err);
+        if (peaks)
+            o->writer = std::make_unique<PeakWriter>(fileCh);
+        else
+            o->writer = createWriter(t.path, o->target.format, &err);
+        if (outs.size() < gains.size())
+            o->gain = float(gains[outs.size()]);
         if (!o->writer) {
             result.error = err;
             for (auto& prev : outs) { prev->writer.reset(); QFile::remove(prev->target.path); }
             return result;
         }
-        if (o->target.format.sampleRate != rate)
+        if (o->target.format.sampleRate != rate && job.highQuality)
+            o->fine = std::make_unique<FineResampler>(fileCh, rate, o->target.format.sampleRate);
+        else if (o->target.format.sampleRate != rate)
             o->resampler = std::make_unique<Resampler>(fileCh, rate, o->target.format.sampleRate);
         outs.push_back(std::move(o));
     }
@@ -156,7 +255,8 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
             const int64_t s1 = std::min(job.to, s0 + segLen);
             int ch = 0;
             auto data = std::make_shared<std::vector<float>>(
-                renderRange(*job.plan, job.params, rate, s0, s1, k == 0 ? 0 : warmup, &ch));
+                job.program ? renderRange(job.program, rate, s0, s1, k == 0 ? 0 : warmup, &ch)
+                            : renderRange(*job.plan, job.params, rate, s0, s1, k == 0 ? 0 : warmup, &ch));
             float pk = 0;
             for (float v : *data) pk = std::max(pk, std::abs(v));
             {
@@ -190,9 +290,19 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
                 data = one.data();
             }
             bool ok;
-            if (o->resampler) {
+            if (o->gain != 1.0f) {
+                if (data != one.data())
+                    one.assign(data, data + frames * fileCh);
+                for (float& v : one)
+                    v *= o->gain;
+                data = one.data();
+            }
+            if (o->resampler || o->fine) {
                 res.clear();
-                o->resampler->process(data, frames, last, res);
+                if (o->fine)
+                    o->fine->process(data, frames, last, res);
+                else
+                    o->resampler->process(data, frames, last, res);
                 ok = o->writer->write(res.data(), int64_t(res.size()) / fileCh);
             } else {
                 ok = o->writer->write(data, frames);
@@ -246,10 +356,14 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
             failed = true;
         }
     }
+    if (peaks)
+        for (auto& o : outs)
+            peaks->push_back(static_cast<PeakWriter*>(o->writer.get())->peak());
     if (failed || result.cancelled) {
         for (auto& o : outs) {
             o->writer.reset();
-            QFile::remove(o->target.path);
+            if (!peaks)
+                QFile::remove(o->target.path);
         }
         if (result.cancelled && result.error.isEmpty())
             result.error = tr("Cancelled.");

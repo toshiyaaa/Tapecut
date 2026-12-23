@@ -6,6 +6,7 @@
 #include "../core/Timeline.h"
 #include "Theme.h"
 
+#include <QPoint>
 #include <QString>
 #include <QStringList>
 
@@ -41,5 +42,15 @@ void setLastFolder(const char* kind, const QString& dir);
 QString cacheDir();
 int exportThreads();            // 0: all cores
 void setExportThreads(int n);
+bool returnOnStop();            // playback stopped: the cursor stays where it started
+void setReturnOnStop(bool on);
+int toolPlace();                // ToolPalette::Place
+void setToolPlace(int place);
+bool toolsUpright();            // when floating
+void setToolsUpright(bool on);
+QPoint toolsAt();               // when floating; null: not placed yet
+void setToolsAt(const QPoint& at);
+bool exportFine();             // high-quality export chosen last
+void setExportFine(bool on);
 
 } // namespace AppSettings

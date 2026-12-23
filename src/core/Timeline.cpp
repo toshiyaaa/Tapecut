@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Timeline.h"
 
+#include "../dsp/Automation.h"
+
 #include <QCoreApplication>
 
 #include <algorithm>
@@ -100,6 +102,8 @@ int64_t remapPosition(const ClipList& before, const ClipList& after, int64_t t)
     }
     if (lenA == lenB) // replaced in place (made silent): the position stays
         return t;
+    if (c.block == kGapBlock && start > 0) // as far after the sound before the gap as it was
+        return std::min(remapPosition(before, after, start) + (t - start), lenA);
     // The sound at t is gone: just after the last sound before it that is still there
     // (an edit keeps the start of a clip when it removes only part of it).
     int64_t pos = start;
@@ -132,7 +136,7 @@ int splitAt(ClipList& clips, int64_t t)
             Clip right = c;
             right.srcStart += leftLen;
             right.length -= leftLen;
-            right.xfade = 0;
+            right.xfade = right.xTrimBefore = right.xTrim = 0;
             // The fade curves continue across the split.
             if (c.fadeIn > 0 && c.fadeInOffset + leftLen < c.fadeIn)
                 right.fadeInOffset = c.fadeInOffset + leftLen;
@@ -160,7 +164,7 @@ ClipList extract(const ClipList& clips, int64_t a, int64_t b)
     const int ib = splitAt(tmp, b);
     ClipList out(tmp.begin() + ia, tmp.begin() + std::max(ia, ib));
     if (!out.empty())
-        out.front().xfade = 0;
+        out.front().xfade = out.front().xTrimBefore = out.front().xTrim = 0;
     return out;
 }
 
@@ -173,11 +177,20 @@ void erase(ClipList& clips, int64_t a, int64_t b)
     const int ia = splitAt(clips, a);
     const int ib = splitAt(clips, b);
     clips.erase(clips.begin() + ia, clips.begin() + ib);
+    if (ia < int(clips.size())) // it has another clip before it now
+        clips[size_t(ia)].xTrimBefore = clips[size_t(ia)].xTrim = 0;
 }
 
 void insert(ClipList& clips, int64_t t, const ClipList& piece)
 {
+    if (const int64_t end = totalLength(clips); t > end) { // after the end: empty space up to there
+        Clip gap{-1, 0, t - end};
+        gap.block = kGapBlock;
+        clips.push_back(gap);
+    }
     const int i = splitAt(clips, t);
+    if (i < int(clips.size()))
+        clips[size_t(i)].xTrimBefore = clips[size_t(i)].xTrim = 0;
     clips.insert(clips.begin() + i, piece.begin(), piece.end());
 }
 
@@ -197,7 +210,9 @@ void mergeAdjacent(ClipList& clips)
         const bool fadeOutOk = bFadeOutFromBefore
             ? (a.fadeOut == b.fadeOut && a.fadeOutOffset == b.fadeOutOffset + b.length && a.fadeOutShape == b.fadeOutShape)
             : a.fadeOut == 0;
-        if (continues && a.gainDb == b.gainDb && fadeInOk && fadeOutOk && b.xfade == 0) {
+        const auto lanes = [](const Clip& c) { return c.follow.lanes && !c.follow.lanes->empty(); };
+        const bool together = a.source < 0 || (!lanes(a) && !lanes(b)) || (a.follow.lanes == b.follow.lanes && a.follow.shift == b.follow.shift);
+        if (continues && together && a.block == b.block && a.gainDb == b.gainDb && fadeInOk && fadeOutOk && b.xfade == 0) {
             a.length += b.length;
             a.fadeOut = b.fadeOut;
             a.fadeOutOffset = b.fadeOutOffset;
@@ -216,6 +231,8 @@ void treatJoin(ClipList& clips, int64_t t, const JoinSettings& js)
         return;
     Clip& a = clips[size_t(i - 1)];
     Clip& b = clips[size_t(i)];
+    if (a.block == kGapBlock || b.block == kGapBlock) // nothing to join with
+        return;
     switch (js.mode) {
     case JoinMode::None:
         break;
@@ -231,6 +248,40 @@ void treatJoin(ClipList& clips, int64_t t, const JoinSettings& js)
         b.fadeInShape = js.shape;
         break;
     }
+}
+
+void restoreJoin(ClipList& clips, int i)
+{
+    if (i <= 0 || i >= int(clips.size()))
+        return;
+    Clip& a = clips[size_t(i - 1)];
+    Clip& b = clips[size_t(i)];
+    a.length += b.xTrimBefore;
+    b.srcStart -= b.xTrim;
+    b.length += b.xTrim;
+    b.xfade = b.xTrimBefore = b.xTrim = 0;
+    b.xShape = -1;
+}
+
+int64_t setJoin(ClipList& clips, int i, int64_t frames, const SourceMap& sources)
+{
+    if (i <= 0 || i >= int(clips.size()) || clips[size_t(i)].block == kGapBlock || clips[size_t(i - 1)].block == kGapBlock)
+        return 0;
+    restoreJoin(clips, i);
+    Clip& a = clips[size_t(i - 1)];
+    Clip& b = clips[size_t(i)];
+    const int64_t half = std::min({frames / 2, a.length / 3, b.length / 3});
+    if (half < 1)
+        return 0;
+    const auto s = sources.find(a.source);
+    const int64_t beyond = a.source >= 0 && s != sources.end() && s->second ? s->second->frames - (a.srcStart + a.length) : half;
+    b.xTrimBefore = std::max<int64_t>(0, half - std::max<int64_t>(0, beyond));
+    b.xTrim = b.source >= 0 ? std::max<int64_t>(0, half - b.srcStart) : 0;
+    a.length -= b.xTrimBefore;
+    b.srcStart += b.xTrim;
+    b.length -= b.xTrim;
+    b.xfade = half * 2;
+    return b.xfade;
 }
 
 static void rangeIndices(ClipList& clips, int64_t a, int64_t b, int* ia, int* ib)
@@ -279,7 +330,8 @@ void clearFades(ClipList& clips, int64_t a, int64_t b)
     for (Clip& c : clips) {
         if (t < b && t + c.length > a) {
             c.fadeIn = c.fadeInOffset = c.fadeOut = c.fadeOutOffset = 0;
-            c.xfade = 0;
+            c.xfade = 0; // what was laid over stays off: the length does not change
+            c.xTrimBefore = c.xTrim = 0;
         }
         t += c.length;
     }
@@ -312,6 +364,7 @@ RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShap
             if (const auto rep = repairs->find(c.source); rep != repairs->end())
                 it.repairs = rep->second;
         it.sourceId = c.source;
+        it.block = c.block;
         it.missing = c.source >= 0 && !it.src;
         it.start = t;
         it.srcStart = c.srcStart;
@@ -331,23 +384,55 @@ RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShap
             constexpr int64_t kInf = std::numeric_limits<int64_t>::max() / 4;
             const int64_t afterPrev = p.src ? p.src->frames - (p.srcStart + p.length) : kInf;
             const int64_t beforeThis = it.src ? it.srcStart : kInf;
-            const int64_t h = std::min({c.xfade / 2, afterPrev, beforeThis, p.length / 2, c.length / 2});
+            // Blocks laid over each other may fade over all they have in common
+            const bool laid = c.xTrimBefore > 0 && c.xTrim > 0;
+            const int64_t h = std::min({c.xfade / 2, afterPrev, beforeThis, laid ? p.length - p.pre : p.length / 2, laid ? c.length : c.length / 2});
             if (h > 0) {
                 p.post = h;
                 it.pre = h;
+                // The same sound on both sides: the two gains have to add up to one
+                const bool runsOn = it.src && p.src == it.src && it.srcStart == p.srcStart + p.length;
+                p.postShape = it.preShape = runsOn ? FadeShape::Linear : c.xShape >= 0 ? FadeShape(std::min(c.xShape, kFadeShapeCount - 1)) : m_xShape;
             }
         }
         m_items.push_back(it);
         t += c.length; // the timeline keeps the clip's length even if the source is short
     }
     m_length = t;
+    findEnds();
+}
+
+void RenderPlan::findEnds()
+{
+    m_ends.clear();
     m_ends.reserve(m_items.size());
-    for (size_t i = 0; i < m_items.size(); ++i) {
-        // A previous item's overlap can only reach into this one, so ends stay sorted.
-        m_ends.push_back(m_items[i].start + m_items[i].length + m_items[i].post);
+    for (const Item& it : m_items) // overlaps: the furthest so far, so that they stay sorted
+        m_ends.push_back(std::max(m_ends.empty() ? 0 : m_ends.back(), it.start + it.length + it.post));
+}
+
+RenderPlan RenderPlan::subset(const std::function<bool(const Item&)>& keep) const
+{
+    RenderPlan p = *this;
+    std::erase_if(p.m_items, [&](const Item& it) { return !keep(it); });
+    p.findEnds();
+    return p;
+}
+
+RenderPlan RenderPlan::together(const std::vector<std::shared_ptr<const RenderPlan>>& plans, const std::function<double(int, const Item&)>& gain)
+{
+    RenderPlan p;
+    for (size_t k = 0; k < plans.size(); ++k) {
+        for (Item it : plans[k]->m_items) {
+            it.gain *= gain(int(k), it);
+            if (it.gain != 0)
+                p.m_items.push_back(std::move(it));
+        }
+        p.m_length = std::max(p.m_length, plans[k]->m_length);
+        p.m_xShape = plans[k]->m_xShape;
     }
-    for (size_t i = 1; i < m_ends.size(); ++i)
-        m_ends[i] = std::max(m_ends[i], m_ends[i - 1]);
+    std::stable_sort(p.m_items.begin(), p.m_items.end(), [](const Item& a, const Item& b) { return a.start - a.pre < b.start - b.pre; });
+    p.findEnds();
+    return p;
 }
 
 RenderPlan RenderPlan::withRepairs(const RepairsPtr& repairs) const
@@ -374,11 +459,11 @@ double RenderPlan::gainAt(int i, int64_t t) const
         g *= fadeCurve(it.fadeOutShape, double(toEnd + it.fadeOutOffset - 1) / double(it.fadeOut));
     if (it.pre > 0 && rel < it.pre) {
         const double u = double(rel + it.pre) / double(2 * it.pre);
-        g *= fadeCurve(m_xShape, u);
+        g *= fadeCurve(it.preShape, u);
     }
     if (it.post > 0 && toEnd <= it.post) {
         const double u = double(it.post - toEnd) / double(2 * it.post);
-        g *= fadeCurve(m_xShape, 1.0 - u);
+        g *= fadeCurve(it.postShape, 1.0 - u);
     }
     return g;
 }

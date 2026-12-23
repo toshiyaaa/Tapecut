@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tapecut VERSION 1.4.0 LANGUAGES C CXX)
+project(Tapecut VERSION 1.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,18 +23,21 @@ add_library(tapecut_core STATIC
     src/core/Resampler.cpp src/core/Resampler.h
     src/core/Source.cpp src/core/Source.h
     src/core/Repair.cpp src/core/Repair.h
-    src/core/Timeline.cpp src/core/Timeline.h
+    src/core/Blocks.cpp src/core/Blocks.h src/core/Restore.cpp src/core/Restore.h src/core/FineResampler.cpp src/core/FineResampler.h src/core/Timeline.cpp src/core/Timeline.h
+    src/core/Splice.cpp src/core/Splice.h
+    src/core/TimeShift.cpp src/core/TimeShift.h src/core/Tone.cpp src/core/Tone.h src/core/Follow.cpp src/core/Follow.h src/dsp/Automation.cpp src/dsp/Automation.h
     src/core/Project.cpp src/core/Project.h
-    src/core/Exporter.cpp src/core/Exporter.h
-    src/dsp/ChainParams.h
-    src/dsp/Fft.cpp src/dsp/Fft.h
+    src/core/Exporter.cpp src/core/Exporter.h src/core/Bounce.cpp src/core/Bounce.h
+    src/dsp/ChainParams.h src/dsp/MeterScale.h
+    src/dsp/Fft.cpp src/dsp/Fft.h src/dsp/Spectrum.cpp src/dsp/Spectrum.h
     src/dsp/Chain.cpp src/dsp/Chain.h
     src/dsp/Analysis.cpp src/dsp/Analysis.h
     src/dsp/Declick.cpp src/dsp/Declick.h
     src/audio/Player.cpp src/audio/Player.h
+    src/core/Program.cpp src/core/MasterSound.cpp src/core/MasterSound.h src/core/Program.h
 )
 target_include_directories(tapecut_core PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(tapecut_core PUBLIC Qt6::Core Qt6::Gui PRIVATE tc_samplerate tc_lame tc_minimp3)
+target_link_libraries(tapecut_core PUBLIC Qt6::Core Qt6::Gui PRIVATE tc_samplerate tc_lame tc_minimp3 tc_rubberband)
 target_link_libraries(tapecut_core PUBLIC ole32 uuid)
 
 set(TAPECUT_WARN)
@@ -55,14 +58,19 @@ set(TAPECUT_UI
     src/app/Theme.cpp src/app/Theme.h
     src/app/AppSettings.cpp src/app/AppSettings.h
     src/app/Icons.cpp src/app/Icons.h
+    src/app/DialogFit.cpp src/app/DialogFit.h
     src/ui/WaveData.cpp src/ui/WaveData.h
-    src/ui/WaveformView.cpp src/ui/WaveformView.h
+    src/ui/WaveformView.cpp src/ui/WaveAutomation.cpp src/ui/AutomationBar.cpp src/ui/AutomationBar.h src/ui/WaveformView.h
     src/ui/Hardware.cpp src/ui/Hardware.h
     src/ui/MeterPanel.cpp src/ui/MeterPanel.h
     src/ui/EffectsPanel.cpp src/ui/EffectsPanel.h
     src/ui/SidePanel.cpp src/ui/SidePanel.h
     src/ui/Dialogs.cpp src/ui/Dialogs.h
+    src/ui/RestoreDialog.cpp src/ui/RestoreDialog.h src/ui/TimeShiftDialog.cpp src/ui/TimeShiftDialog.h
     src/ui/UiHelpers.h
+    src/ui/ProgressDialog.cpp src/ui/ProgressDialog.h src/ui/Busy.cpp src/ui/Busy.h
+    src/ui/BlockPanel.cpp src/ui/BlockPanel.h
+    src/ui/Presets.cpp src/ui/Presets.h src/ui/MemoWindow.cpp src/ui/MemoWindow.h src/ui/ToolPalette.cpp src/ui/ToolPalette.h src/ui/Decks.cpp src/ui/Decks.h src/ui/TimeBox.h
     src/ui/MainWindow.cpp src/ui/MainWindowActions.cpp src/ui/MainWindow.h
 )
 qt_add_executable(Tapecut WIN32 src/main.cpp ${TAPECUT_UI} "${CMAKE_CURRENT_BINARY_DIR}/generated/tapecut.rc")

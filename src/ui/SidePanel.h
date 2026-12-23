@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #pragma once
-// The panel on the right of the window: the list of markers (to jump to them, name and
+// The panel on the left of the window: the list of markers (to jump to them, name and
 // delete them) and the media explorer (audio files in a folder: details, listening, import).
 
 #include "../core/Project.h"
@@ -20,6 +20,7 @@ class QFileSystemWatcher;
 
 namespace tc {
 
+class BlockPanel;
 class Player;
 
 class MarkerPanel : public QWidget {
@@ -99,13 +100,25 @@ public:
     SidePanel(Project* project, QWidget* parent = nullptr);
     MarkerPanel* markers() const { return m_markers; }
     MediaPanel* media() const { return m_media; }
+    BlockPanel* blocks() const { return m_blocks; }
     void showMarkers();
     void showMedia();
+    void showBlocks();
+    // Folded: only a narrow strip with the open button stays.
+    void setFolded(bool folded);
+    bool isFolded() const { return m_folded; }
+
+signals:
+    void foldRequested(bool folded); // its fold or open button was pressed
 
 private:
+    bool m_folded = false;
+    QToolButton* m_fold;
+    QToolButton* m_unfold;
     QTabWidget* m_tabs;
     MarkerPanel* m_markers;
     MediaPanel* m_media;
+    BlockPanel* m_blocks;
 };
 
 } // namespace tc

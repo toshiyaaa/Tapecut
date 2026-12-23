@@ -1,16 +1,17 @@
 <h2>Level meters</h2>
-<p>The meters show what is played: the sound after the effects, as it will be exported. VU meters (L and R side by side) are at the top and the digital meter below them, both always shown: the VU for how loud it feels, the digital meter for whether it clips.</p>
+<p>The meters show what is played: the sound after the effects, as it will be exported. VU meters (L and R side by side) are at the top and the digital meter below them: the VU for how loud it feels, the digital meter for whether it clips. Drag the border left of the meters to make them narrow: the needles go, and VU bars that move as the needles do stand at both sides of the digital meter.</p>
 <h3>VU meters (top)</h3>
 <ul>
 <li>Moves like the VU meter of analog equipment (the needle takes 300 ms), so it is close to how loud the sound feels.</li>
-<li>Choose at the very top which digital level reads 0 VU. Usually <b>0 VU = −18 dBFS</b> (common for broadcast and recording); −20 for film, −14 for loud music.</li>
+<li>Choose at the very bottom which digital level reads 0 VU. Usually <b>0 VU = −18 dBFS</b> (common for broadcast and recording); −20 for film, −14 for loud music.</li>
 <li>The needle swinging up to about 0 VU on the loud parts of voice or music is a good level. Staying in the red (0 to +3) is too loud.</li>
 <li>A VU meter misses fast peaks (drum hits). The <b>PEAK</b> lamp lights when a peak goes above −2 dBFS, before clipping.</li>
 </ul>
 <h3>Digital meter (below)</h3>
 <ul>
 <li>Shows the highest sample (sample peak) in dBFS. 0 dBFS is the digital top; above it the sound clips.</li>
-<li>Green up to −12 dBFS, yellow up to −3 dBFS, red above. The white line holds the highest value for a moment (peak hold).</li>
+<li>The chosen reference level (0 VU) is marked on the digital meter too. Choosing another one below moves the mark and the colours (also on the small meters of the decks).</li>
+<li>Green up to the reference, yellow from there to −3 dBFS, red above. The white line holds the highest value for a moment (peak hold).</li>
 <li>The number is the highest value since playback started; <b>OVER</b> lights when the top was reached. Click them (or press R) to reset.</li>
 <li>Use it to make sure the export does not clip: a highest value of −1 dBFS or less is safe (the limiter makes sure of it).</li>
 </ul>

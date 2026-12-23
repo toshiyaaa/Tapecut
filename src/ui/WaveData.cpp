@@ -59,6 +59,32 @@ void sourceRange(const Source& s, const SourceRepairs* rep, int64_t s0, int64_t 
     }
 }
 
+// Channel stage: polarity, level and pan, then 1CH. Where L and R are mixed the sum of their
+// ranges is shown (the highest it can be).
+void throughChannels(const ChainParams& p, const ChainParams::Matrix& stage, float (&mn)[2], float (&mx)[2])
+{
+    const float inMn[2] = {mn[0], mn[1]}, inMx[2] = {mx[0], mx[1]};
+    const float g[2][2] = {{stage.ll, stage.lr}, {stage.rl, stage.rr}};
+    for (int c = 0; c < 2; ++c) {
+        mn[c] = mx[c] = 0;
+        for (int k = 0; k < 2; ++k) {
+            mn[c] += std::min(inMn[k] * g[c][k], inMx[k] * g[c][k]);
+            mx[c] += std::max(inMn[k] * g[c][k], inMx[k] * g[c][k]);
+        }
+    }
+    if (p.outChannels == 1) {
+        float a, b;
+        switch (p.monoMode) {
+        case MonoMode::Mix: a = 0.5f * (mn[0] + mn[1]); b = 0.5f * (mx[0] + mx[1]); break;
+        case MonoMode::Left: a = mn[0]; b = mx[0]; break;
+        default: a = mn[1]; b = mx[1]; break;
+        }
+        if (p.invertMono) { const float t = a; a = -b; b = -t; }
+        mn[0] = a;
+        mx[0] = b;
+    }
+}
+
 } // namespace
 
 WaveColumns computeColumns(const RenderPlan& plan, const ChainParams& p, double start, double fpp, int width)
@@ -118,28 +144,26 @@ WaveColumns computeColumns(const RenderPlan& plan, const ChainParams& p, double 
         if (!any)
             continue;
         w.silent[size_t(x)] = 0;
-        // Channel stage: polarity, level and pan, then 1CH. Where L and R are mixed the sum of their
-        // ranges is shown (the highest it can be).
-        const float inMn[2] = {mn[0], mn[1]}, inMx[2] = {mx[0], mx[1]};
-        const float g[2][2] = {{stage.ll, stage.lr}, {stage.rl, stage.rr}};
-        for (int c = 0; c < 2; ++c) {
-            mn[c] = mx[c] = 0;
-            for (int k = 0; k < 2; ++k) {
-                mn[c] += std::min(inMn[k] * g[c][k], inMx[k] * g[c][k]);
-                mx[c] += std::max(inMn[k] * g[c][k], inMx[k] * g[c][k]);
-            }
+        throughChannels(p, stage, mn, mx);
+        for (int c = 0; c < w.lanes; ++c) {
+            w.mn[c][size_t(x)] = mn[c];
+            w.mx[c][size_t(x)] = mx[c];
         }
-        if (w.lanes == 1) {
-            float a, b;
-            switch (p.monoMode) {
-            case MonoMode::Mix: a = 0.5f * (mn[0] + mn[1]); b = 0.5f * (mx[0] + mx[1]); break;
-            case MonoMode::Left: a = mn[0]; b = mx[0]; break;
-            default: a = mn[1]; b = mx[1]; break;
-            }
-            if (p.invertMono) { const float t = a; a = -b; b = -t; }
-            mn[0] = a;
-            mx[0] = b;
-        }
+    }
+    return w;
+}
+
+WaveColumns masterColumns(const MasterSound& sound, const RenderPlan& dry, const ChainParams& p, double start, double fpp, int width)
+{
+    WaveColumns w = computeColumns(dry, p, start, fpp, width); // until the sound is worked out
+    const ChainParams::Matrix stage = p.channelMatrix();
+    for (int x = 0; x < width; ++x) {
+        const int64_t t0 = int64_t(std::floor(start + x * fpp)), t1 = std::max(t0 + 1, int64_t(std::floor(start + (x + 1) * fpp)));
+        float mn[2] = {0, 0}, mx[2] = {0, 0};
+        if (!sound.range(t0, t1, mn, mx))
+            continue;
+        w.silent[size_t(x)] = mn[0] == 0 && mn[1] == 0 && mx[0] == 0 && mx[1] == 0;
+        throughChannels(p, stage, mn, mx);
         for (int c = 0; c < w.lanes; ++c) {
             w.mn[c][size_t(x)] = mn[c];
             w.mx[c][size_t(x)] = mx[c];

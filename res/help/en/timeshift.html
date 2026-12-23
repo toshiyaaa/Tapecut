@@ -1,0 +1,24 @@
+<h2>Time shift</h2>
+<p>Makes the sound slower or faster without changing its pitch. Use <b>Time shift…</b> (<span class="key">Alt+S</span>) in the Processing menu or in the menu of the waveform.</p>
+<h3>How to use it</h3>
+<ul>
+<li>With a selection only that part changes, without one the whole program.</li>
+<li>Move the <b>Speed</b> slider left for slower, right for faster (50 to 200 %). 100 % is the original speed.</li>
+<li>To fit a given time, type it into <b>Finished length</b>. The speed follows.</li>
+<li>Choose the <b>Kind of sound</b>: <b>Voice</b> for talk, reading and interviews, <b>Music</b> for music and singing. You can switch while listening and take what sounds more natural.</li>
+<li><b>Listen</b> (<span class="key">Space</span>) plays it before you decide. Speed and place can be changed while it plays. While <b>Hear the original speed</b> is on you hear the original, to compare.</li>
+<li>Press <b>Change the speed</b> to do it, or <b>Cancel</b>.</li>
+</ul>
+<h3>Sound quality</h3>
+<ul>
+<li><b>Voice</b> uses the recording as it is and leaves out or repeats very short pieces (4 to 25 ms at a time) where it is least noticeable.</li>
+<li><b>Music</b> is a high-quality method for several notes at once (the R3 engine of the Rubber Band Library). On a voice it makes s-like sounds a little softer.</li>
+<li>As a guide, 90 to 110 % sounds natural. Towards 50 % or 200 % the change becomes easier to hear.</li>
+<li>However often you change the speed, it is always made from the original recording, so repeated changes add no loss. The percentage is always relative to the recording, too.</li>
+<li>In stereo recordings left and right are kept in step, so the image stays. When L and R hold a microphone each, they are processed separately; this is detected by itself.</li>
+</ul>
+<h3>Going back</h3>
+<p>Ctrl+Z right away. Later, select the changed part, open Time shift, press <b>Original speed</b> and then <b>Change the speed</b>: the part comes back with the edits it had before.</p>
+<p>The audio file itself is not changed. The settings are saved in the project and the sound is made again when it is opened (at once when the cache is still there). Markers move with the sound.</p>
+<p class="tip">Momentary peak reduction or DC offset removal done on a part after its time shift is lost when its speed is changed again. Do it once more.</p>
+<p class="tip">Tapecut 1.4.0 and earlier cannot open projects with time shifts.</p>

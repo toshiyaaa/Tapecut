@@ -7,6 +7,7 @@
 #include <QLocale>
 #include <QTranslator>
 
+#include "app/DialogFit.h"
 #include "app/AppSettings.h"
 #include "app/Theme.h"
 #include "ui/MainWindow.h"
@@ -36,6 +37,7 @@ int main(int argc, char* argv[])
     }
     Theme::apply(app, AppSettings::theme());
 
+    tc::installDialogFit(app);
     tc::MainWindow window;
     window.show();
     const QStringList args = QApplication::arguments().mid(1);

@@ -8,37 +8,49 @@
 </ul>
 <h3>Moving</h3>
 <ul>
-<li>Click the time ruler to move the playhead there.</li>
-<li><span class="key">Left/Right</span> 1 s, <span class="key">Alt+Left/Right</span> 10 ms, <span class="key">Ctrl+Left/Right</span> previous / next cut, <span class="key">Home/End</span> start / end, <span class="key">[ / ]</span> start / end of the selection.</li>
-<li>Wheel scrolls, Ctrl+wheel zooms in time (also Up / Down).</li>
+<li>The button right of the time (<span class="key">Shift+X</span>) sets whether a stop <b>returns to where playback started</b> or <b>stays there and goes on</b> the next time.</li>
+<li>With the <b>tools</b> left of the waveform everything can be done with the mouse (selection V, range T, scissors C, eraser E, scrub S and more: Help → How to use → Tools).</li>
+<li>Click the time ruler to move the playhead there. Dragging along it while it plays does not stop the sound.</li>
+<li><span class="key">Left/Right</span> 1 s, <span class="key">Alt+Left/Right</span> 10 ms, <span class="key">Up/Down</span> previous / next cut, <span class="key">Ctrl+Left/Right</span> previous / next marker, cut or selection edge, <span class="key">Home/End</span> start / end, <span class="key">Shift+I / O</span> start / end of the selection.</li>
+<li>With the left and right arrow keys a short piece is heard at the new place, without the effects (levels and channels apply).</li>
+<li>Wheel scrolls, Ctrl+wheel zooms in time (also = / -).</li>
 </ul>
 <h3>Vertical zoom (to see quiet parts)</h3>
 <ul>
 <li>Magnifies the waveform up and down, to look at quiet sounds, noise in pauses or the tail of a fade. The sound itself does not change.</li>
-<li><span class="key">Shift+wheel</span> (or Alt+wheel) in 3 dB steps, <span class="key">Ctrl+Up / Down</span> (Shift+Up / Down) in 6 dB steps, or the vertical zoom buttons in the playback bar.</li>
+<li><span class="key">Shift+wheel</span> (or Alt+wheel) in 3 dB steps, <span class="key">Alt+= / -</span> (Ctrl+Up / Down) in 6 dB steps, or the vertical zoom buttons in the playback bar.</li>
 <li><span class="key">Ctrl+8</span> fits the loudest part on screen to the full height.</li>
-<li><span class="key">Ctrl+7</span>, or a click on the zoom display (“Height ×4.0 +12 dB”), goes back to ×1.</li>
+<li><span class="key">Ctrl+7</span>, or a click on the zoom display (“×4.0 +12 dB”), goes back to ×1.</li>
 <li>The numbers on the left are dBFS. Finer marks (−24, −36 …) appear as you zoom in. What goes beyond the lane is cut off.</li>
 </ul>
 <h3>Editing</h3>
 <table>
 <tr><td><b>Delete</b></td><td>Delete / Backspace. What follows moves up, and the join is treated (crossfade or fades).</td></tr>
-<tr><td><b>Cut, copy, paste</b></td><td>Ctrl+X, C, V. Pasting over a selection replaces it.</td></tr>
-<tr><td><b>Duplicate</b></td><td>Ctrl+D puts the selection once more right after it.</td></tr>
-<tr><td><b>Make silent</b></td><td>Ctrl+L. The length stays.</td></tr>
+<tr><td><b>Cut, copy, paste</b></td><td>Ctrl+X, C, V. Paste splits the sound at the cursor and goes in between; with a range selected it is fitted into it (see “Where sound is put in” below).</td></tr>
+<tr><td><b>Duplicate</b></td><td>Ctrl+Shift+/ puts the selection once more right after it.</td></tr>
+<tr><td><b>Make silent</b></td><td>; (semicolon). The length stays.</td></tr>
 <tr><td><b>Keep only the selection</b></td><td>Ctrl+T removes everything before and after.</td></tr>
-<tr><td><b>Split</b></td><td>S splits the clip at the cursor (the sound does not change).</td></tr>
-<tr><td><b>Gain, normalize</b></td><td>Ctrl+G raises or lowers the selection, Ctrl+Shift+N (Normalize (peak)) brings its peak to −1 dBFS. Ctrl+Alt+N (Normalize (average)) brings the average level (loudness in LUFS, or RMS) to a target: there are buttons for broadcast −24 LUFS (Japan) and −23 (EBU), podcasts −16 and streaming −14, and when the peaks would go above the ceiling the limiter can be turned on.</td></tr>
-<tr><td><b>Remove DC offset</b></td><td>Ctrl+Alt+D. When the whole waveform sits off the zero line, measures by how much and takes it off. Works on the whole recordings used in the selection.</td></tr>
-<tr><td><b>Momentary peak reduction</b></td><td>Ctrl+Alt+K. Finds electric clicks, knocks on the microphone, claps and other peaks that last only a moment, and takes them out of the waveform.</td></tr>
+<tr><td><b>Split</b></td><td>Ctrl+K splits the clip at the cursor (the sound does not change).</td></tr>
+<tr><td><b>Gain, normalize</b></td><td>G raises or lowers the selection, Alt+N (Normalize (peak)) brings its peak to −1 dBFS. Alt+A (Normalize (average)) brings the average level (loudness in LUFS, or RMS) to a target: there are buttons for broadcast −24 LUFS (Japan) and −23 (EBU), podcasts −16 and streaming −14, and when the peaks would go above the ceiling the limiter can be turned on.</td></tr>
+<tr><td><b>Time shift</b></td><td>Alt+S makes the selection (or everything) slower or faster at the same pitch, also to a given length. You can listen before you decide.</td></tr>
+<tr><td><b>Remove DC offset</b></td><td>Alt+D. When the whole waveform sits off the zero line, measures by how much and takes it off. Works on the whole recordings used in the selection.</td></tr>
+<tr><td><b>Momentary peak reduction</b></td><td>Alt+K. Finds electric clicks, knocks on the microphone, claps and other peaks that last only a moment, and takes them out of the waveform.</td></tr>
 </table>
 <h3>Fades</h3>
 <ul>
-<li>Select a range and press <span class="key">F</span> (fade in) or <span class="key">G</span> (fade out). Without a selection the fade runs from the start of the clip to the cursor (in), or from the cursor to the end of the clip (out).</li>
+<li>Select a range and press <span class="key">Alt+I</span> (fade in) or <span class="key">Alt+O</span> (fade out). Without a selection the fade runs from the start of the clip to the cursor (in), or from the cursor to the end of the clip (out).</li>
 <li>Or drag the small squares at the top corners of a clip.</li>
 <li>Right-click to change the curve (linear, equal power, fast, slow, S-curve).</li>
-<li><span class="key">X</span> puts a crossfade on the cut nearest the cursor (press again to remove it).</li>
+<li><span class="key">Ctrl+Shift+D</span> puts a crossfade on the cut nearest the cursor (press again to remove it).</li>
 </ul>
 <h3>Listening</h3>
-<p><span class="key">Space</span> play / stop, <span class="key">Enter</span> again from the start of the selection (or the cursor), <span class="key">Shift+Space</span> from the cursor to the end, <span class="key">P</span> 2 seconds before and after the cursor (good for checking a cut), <span class="key">L</span> loop the selection.</p>
+<p><span class="key">Space</span> play / stop, <span class="key">Enter</span> again from the start of the selection (or the cursor), <span class="key">Shift+Space</span> from the cursor to the end, <span class="key">Shift+K</span> 2 seconds before and after the cursor (good for checking a cut), <span class="key">Ctrl+L</span> loop the selection. <span class="key">L</span> plays, <span class="key">J</span> plays backward (press again for ×2, 4, 8, 10, 12, 16, 18, 20; from where you are, playing or not; also with ◀◀ ▶▶ in the playback bar and in the Playback menu), <span class="key">K</span> stops where it is heard.</p>
 <p class="tip">Clips with red hatching are parts whose original file was not found (they play as silence).</p>
+<h3>Where sound is put in</h3>
+<p>Paste, import, the media list, drag and drop and the test signal all follow the same rule.</p>
+<table>
+<tr><td><b>At the cursor</b></td><td>The sound is split there and the new one goes <b>in between</b>. What follows moves to the right; nothing is overwritten.</td></tr>
+<tr><td><b>Into the selection</b></td><td>With a range selected it is <b>fitted into the range</b>. It takes the place of what was there; the sound before and after stays where it is. If it is too short, the rest is empty. What does not fit stays out, and a <b>+</b> is shown at the right of the block's name: drag the right end of the block to pull it out.</td></tr>
+<tr><td><b>After the end</b></td><td>The cursor and a range can also be put where nothing is yet. What you put in there has empty space before it.</td></tr>
+</table>
+<p>When importing, “At the end” and “Instead of the selection” can be chosen as well. With the cursor at the very start or end, files go after everything.</p>

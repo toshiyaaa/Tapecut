@@ -9,6 +9,8 @@
 
 namespace tc {
 
+class SpectrumTap;
+
 class Chain {
 public:
     explicit Chain(int rate);
@@ -25,7 +27,11 @@ public:
     void setParams(const ChainParamsPtr& p);
     // In place on two buffers. Returns the number of output channels (1: result in L).
     int process(float* L, float* R, int n);
+    // The same with the time on the timeline, for automation: the sound that comes in now was at `pos` when it
+    // was `late` frames earlier in the chains before this one; `speed` frames of the timeline go by with each frame.
+    int process(float* L, float* R, int n, int64_t pos, int late = 0, int speed = 1);
     void reset();
+    void setTap(SpectrumTap* tap) { m_tap = tap; } // gets the sound right after the EQ (null: nobody listens)
 
     // Gain reduction in dB of the last block (0 = none), for the meters on the effect panels.
     float gateReductionDb() const { return m_gateGr.load(std::memory_order_relaxed); }
@@ -36,6 +42,8 @@ public:
     bool ditherSilenced() const { return m_drSilent.load(std::memory_order_relaxed); }
 
 private:
+    int part(float* L, float* R, int n);
+    SpectrumTap* m_tap = nullptr;
     struct Impl;
     std::unique_ptr<Impl> d;
     std::atomic<float> m_gateGr{0}, m_compGr{0}, m_limGr{0};

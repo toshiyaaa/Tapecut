@@ -20,6 +20,12 @@ Tapecut（Copyright (C) 2026 TOSHIYA INOUE）は GNU General Public License vers
 - `Tapecut.exe` に組み込んでいます（改変なし）。https://github.com/lieff/minimp3
 - ライセンス：CC0 1.0（パブリックドメイン、`minimp3/LICENSE`）
 
+## Rubber Band Library 4.0.0（タイムシフトの「音楽」）
+
+- `Tapecut.exe` に組み込んでいます（ソースからビルド、改変なし）。https://breakfastquay.com/rubberband/
+- Copyright 2007-2024 Particular Programs Ltd.
+- ライセンス：GNU General Public License version 2 以降（`rubberband/COPYING`）。Tapecut では version 3 の条件で使っています。
+
 ## Qt 6.8.3
 
 - 同梱ファイル：`Qt6Core.dll`、`Qt6Gui.dll`、`Qt6Svg.dll`、`Qt6Widgets.dll` と `platforms/`・`styles/`・`imageformats/` などのプラグイン。Qt の日本語訳（qtbase）は `Tapecut.exe` に入れています
@@ -40,6 +46,6 @@ Tapecut（Copyright (C) 2026 TOSHIYA INOUE）は GNU General Public License vers
 
 ## ソースの提供
 
-Tapecut のソースは https://github.com/toshiyaaa/Tapecut で公開します。配布した版に対応するソースは、版ごとのタグ（例 `v1.0.0`）です。`BUILD-INFO.txt` にも記録しています。LAME・libsamplerate・minimp3 のソースは同じリポジトリの `third_party/` にあります（入手先と SHA-256 は `third_party/SOURCES.md`）。
+Tapecut のソースは https://github.com/toshiyaaa/Tapecut で公開します。配布した版に対応するソースは、版ごとのタグ（例 `v1.0.0`）です。`BUILD-INFO.txt` にも記録しています。LAME・libsamplerate・minimp3・Rubber Band Library のソースは同じリポジトリの `third_party/` にあります（入手先と SHA-256 は `third_party/SOURCES.md`）。
 
 配布した版に同梱した GPL / LGPL のソフトウェアについて、対応するソースを請求に応じて提供します。この申し出は、その版を最後に配布した日から少なくとも3年間有効です。製品名・版・必要なソフトウェア名を添えて、配布者（株式会社福岡市民ホールサービス）`apps@fhs.fukuoka.jp` へご連絡ください。電子的な提供は無償です。

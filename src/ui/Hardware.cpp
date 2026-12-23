@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "Hardware.h"
+#include "AutomationBar.h"
 
 #include "../app/Theme.h"
+#include "../dsp/MeterScale.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -89,6 +91,16 @@ void Knob::setDiameter(int d)
     update();
 }
 
+void Knob::setFader(bool on)
+{
+    m_fader = on;
+    setSizePolicy(QSizePolicy::Fixed, on ? QSizePolicy::Expanding : QSizePolicy::Preferred);
+    updateGeometry();
+    update();
+}
+
+QRectF Knob::track() const { return {width() / 2.0 + 6, 28, 5, std::max(20.0, height() - 28.0 - 34.0)}; }
+
 int Knob::topMargin() const
 {
     if (!m_detents.empty())
@@ -98,6 +110,8 @@ int Knob::topMargin() const
 
 QSize Knob::sizeHint() const
 {
+    if (m_fader)
+        return {78, 180};
     const int labels = m_detents.empty() ? 30 : 40;
     const int below = m_compact && m_detents.empty() ? 8 + 18 : 14 + 18;
     return {std::max(m_d + labels, 70), topMargin() + m_d + below + 2};
@@ -105,6 +119,8 @@ QSize Knob::sizeHint() const
 
 QString Knob::text(double v) const
 {
+    if (m_scale == Scale::Meter && v <= m_min)
+        return QStringLiteral("−∞ dB");
     if (m_format)
         return m_format(v);
     QString s = QString::number(v, 'f', m_decimals);
@@ -123,6 +139,8 @@ double Knob::toNorm(double v) const
         return m_detents.size() > 1 ? double(best) / double(m_detents.size() - 1) : 0.0;
     }
     v = std::clamp(v, m_min, m_max);
+    if (m_scale == Scale::Meter)
+        return volumeFrac(v);
     if (m_scale == Scale::Log && m_min > 0)
         return std::log(v / m_min) / std::log(m_max / m_min);
     return (v - m_min) / (m_max - m_min);
@@ -133,7 +151,7 @@ double Knob::fromNorm(double n) const
     n = std::clamp(n, 0.0, 1.0);
     if (!m_detents.empty())
         return m_detents[size_t(std::lround(n * double(m_detents.size() - 1)))];
-    double v = m_scale == Scale::Log && m_min > 0 ? m_min * std::pow(m_max / m_min, n) : m_min + n * (m_max - m_min);
+    double v = m_scale == Scale::Meter ? volumeDb(n) : m_scale == Scale::Log && m_min > 0 ? m_min * std::pow(m_max / m_min, n) : m_min + n * (m_max - m_min);
     // Round to what is shown, so a value can be reached exactly (0.0 dB, 1000 Hz).
     int dec = m_decimals;
     if (m_scale == Scale::Log && v >= 100)
@@ -183,8 +201,61 @@ QRectF Knob::knobRect() const
     return {cx - m_d / 2.0, double(topMargin()), double(m_d), double(m_d)};
 }
 
+void Knob::paintFader()
+{
+    const Theme::Colors& c = Theme::colors();
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const bool on = isEnabled();
+    p.setFont(smallFont(this, 7.5, true));
+    p.setPen(m_automated ? autoColor() : on ? c.muted : c.faint);
+    p.drawText(QRectF(0, 0, width(), 16), Qt::AlignCenter, m_label.toUpper());
+    const QRectF t = track();
+    const auto yOf = [&](double db) { return t.bottom() - toNorm(db) * t.height(); };
+    p.setFont(smallFont(this, 6.5));
+    for (int db : {12, 6, 0, -6, -12, -20, -40, -60}) {
+        const double y = yOf(db);
+        p.setPen(QPen(on ? c.muted : c.faint, db == 0 ? 1.4 : 0.9));
+        p.drawLine(QPointF(t.left() - 9, y), QPointF(t.left() - 4, y));
+        p.drawLine(QPointF(t.right() + 4, y), QPointF(t.right() + 9, y));
+        const QString s = db == -60 ? QStringLiteral("−∞") : (db > 0 ? QStringLiteral("+%1").arg(db) : QString::number(db)).replace(QLatin1Char('-'), QChar(0x2212));
+        p.setPen(on ? c.muted : c.faint);
+        p.drawText(QRectF(0, y - 7, t.left() - 12, 14), Qt::AlignRight | Qt::AlignVCenter, s);
+    }
+    p.setPen(QPen(QColor(0x0C, 0x0D, 0x0F), 1));
+    p.setBrush(QColor(0x10, 0x12, 0x15));
+    p.drawRoundedRect(t, 2, 2);
+    const double y = yOf(m_value);
+    if (y < t.bottom() - 1) {
+        p.setPen(Qt::NoPen);
+        p.setBrush(!on ? c.faint : m_automated ? autoColor() : c.accent);
+        p.drawRoundedRect(QRectF(t.left() + 1, y, t.width() - 2, t.bottom() - y), 1.5, 1.5);
+    }
+    const QRectF cap(t.center().x() - 14, y - 9, 28, 18);
+    QLinearGradient g(cap.topLeft(), cap.bottomLeft());
+    g.setColorAt(0.0, QColor(0x6A, 0x71, 0x7B));
+    g.setColorAt(0.5, QColor(0x2C, 0x30, 0x36));
+    g.setColorAt(1.0, QColor(0x4B, 0x51, 0x59));
+    p.setBrush(g);
+    p.setPen(hasFocus() ? QPen(c.accent, 1.4) : QPen(QColor(0x0C, 0x0D, 0x0F), 1.2));
+    p.drawRoundedRect(cap, 3, 3);
+    p.setPen(QPen(on ? QColor(0xF4, 0xF4, 0xF0) : QColor(0x99, 0x99, 0x99), 2));
+    p.drawLine(QPointF(cap.left() + 3, y), QPointF(cap.right() - 3, y));
+    const QRectF vr(4, height() - 19, width() - 8, 17);
+    p.setPen(Qt::NoPen);
+    p.setBrush(c.inset);
+    p.drawRoundedRect(vr, 3, 3);
+    p.setFont(monoFont(this, 8));
+    p.setPen(on ? c.accent : c.faint);
+    p.drawText(vr, Qt::AlignCenter, text(m_value));
+}
+
 void Knob::paintEvent(QPaintEvent*)
 {
+    if (m_fader) {
+        paintFader();
+        return;
+    }
     const Theme::Colors& c = Theme::colors();
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
@@ -192,6 +263,8 @@ void Knob::paintEvent(QPaintEvent*)
     // label
     p.setFont(smallFont(this, 7.5, true));
     p.setPen(on ? c.muted : c.faint);
+    if (m_automated)
+        p.setPen(autoColor());
     p.drawText(QRectF(0, 0, width(), 16), Qt::AlignCenter, m_label.toUpper());
 
     const QRectF kr = knobRect();
@@ -222,7 +295,7 @@ void Knob::paintEvent(QPaintEvent*)
         double from = 225.0;
         if (m_bipolar && m_min < 0 && m_max > 0)
             from = 225.0 - 270.0 * toNorm(0.0);
-        QPen arc(on ? c.accent : c.faint, 2.4);
+        QPen arc(!on ? c.faint : m_automated ? autoColor() : c.accent, 2.4);
         arc.setCapStyle(Qt::FlatCap);
         p.setPen(arc);
         const QRectF ar(ctr.x() - r - 1.5, ctr.y() - r - 1.5, 2 * r + 3, 2 * r + 3);
@@ -287,7 +360,7 @@ void Knob::mouseMoveEvent(QMouseEvent* e)
         return;
     const bool fine = e->modifiers() & Qt::ShiftModifier;
     // The position is kept unrounded while dragging, so slow and fine moves add up.
-    const double span = m_detents.empty() ? (fine ? 1600.0 : 180.0) : 28.0 * double(std::max<size_t>(1, m_detents.size() - 1));
+    const double span = m_fader ? track().height() * (fine ? 8 : 1) : m_detents.empty() ? (fine ? 1600.0 : 180.0) : 28.0 * double(std::max<size_t>(1, m_detents.size() - 1));
     m_dragNorm = std::clamp(m_dragNorm + (m_dragY - e->pos().y()) / span, 0.0, 1.0);
     m_dragY = e->pos().y();
     setNorm(m_dragNorm, true);
@@ -581,13 +654,26 @@ void NeedleMeter::paintEvent(QPaintEvent*)
             const QPointF t = polar(pivot, R - fontPx * 1.2, a);
             p.drawText(QRectF(t.x() - fontPx, t.y() - fontPx * 0.5, fontPx * 2, fontPx), Qt::AlignCenter, QString::number(pct));
         }
-        // PEAK lamp
-        const QPointF lc(face.right() - fontPx * 1.2, face.top() + fontPx * 1.1);
-        p.setPen(QPen(QColor(0x30, 0x10, 0x0C), 0.8));
+        // PEAK lamp: large enough to notice at a glance
+        const double lr = fontPx * 0.95;
+        const QPointF lc(face.right() - lr - fontPx * 0.5, face.top() + lr + fontPx * 0.45);
+        if (m_peak) { // glow
+            QRadialGradient glow(lc, lr * 2.0);
+            glow.setColorAt(0.4, QColor(255, 59, 42, 170));
+            glow.setColorAt(1.0, QColor(255, 59, 42, 0));
+            p.setPen(Qt::NoPen);
+            p.setBrush(glow);
+            p.drawEllipse(lc, lr * 2.0, lr * 2.0);
+        }
+        p.setPen(QPen(QColor(0x30, 0x10, 0x0C), 1.0));
         p.setBrush(m_peak ? QColor(0xFF, 0x3B, 0x2A) : QColor(0x6A, 0x2A, 0x22));
-        p.drawEllipse(lc, fontPx * 0.42, fontPx * 0.42);
-        p.setPen(ink);
-        p.drawText(QRectF(lc.x() - fontPx * 4.6, lc.y() - fontPx * 0.5, fontPx * 3.8, fontPx), Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("PEAK"));
+        p.drawEllipse(lc, lr, lr);
+        QFont kf = lf;
+        kf.setPixelSize(int(std::lround(fontPx * 1.5)));
+        kf.setBold(true);
+        p.setFont(kf);
+        p.setPen(m_peak ? red : ink);
+        p.drawText(QRectF(lc.x() - lr - fontPx * 7.4, lc.y() - fontPx, fontPx * 7.0, fontPx * 2), Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("PEAK"));
     } else {
         p.setPen(QPen(ink, 1.3));
         p.drawArc(arcRect, int(angleOf(posOf(20)) * 16), int((angleOf(posOf(0)) - angleOf(posOf(20))) * 16));
@@ -797,9 +883,12 @@ QString helpTitle(const QString& topic)
     static const std::map<QString, const char*> titles = {
         {QStringLiteral("meters"), QT_TRANSLATE_NOOP("tc::Help", "Level meters")},
         {QStringLiteral("editing"), QT_TRANSLATE_NOOP("tc::Help", "Editing the waveform")},
+        {QStringLiteral("timeshift"), QT_TRANSLATE_NOOP("tc::Help", "Time shift")},
         {QStringLiteral("declick"), QT_TRANSLATE_NOOP("tc::Help", "Reducing momentary peaks")},
         {QStringLiteral("join"), QT_TRANSLATE_NOOP("tc::Help", "Joins at cuts")},
         {QStringLiteral("markers"), QT_TRANSLATE_NOOP("tc::Help", "Markers")},
+        {QStringLiteral("restore"), QT_TRANSLATE_NOOP("tc::Help", "Old recordings to high resolution")},
+        {QStringLiteral("blocks"), QT_TRANSLATE_NOOP("tc::Help", "Blocks and groups")},
         {QStringLiteral("media"), QT_TRANSLATE_NOOP("tc::Help", "Media explorer")},
         {QStringLiteral("presets"), QT_TRANSLATE_NOOP("tc::Help", "Effect presets")},
         {QStringLiteral("channels"), QT_TRANSLATE_NOOP("tc::Help", "Channels and polarity")},
@@ -809,6 +898,9 @@ QString helpTitle(const QString& topic)
         {QStringLiteral("deesser"), QT_TRANSLATE_NOOP("tc::Help", "De-esser")},
         {QStringLiteral("comp"), QT_TRANSLATE_NOOP("tc::Help", "Compressor")},
         {QStringLiteral("limiter"), QT_TRANSLATE_NOOP("tc::Help", "Output and limiter")},
+        {QStringLiteral("tools"), QT_TRANSLATE_NOOP("tc::Help", "Tools")},
+        {QStringLiteral("decks"), QT_TRANSLATE_NOOP("tc::Help", "Sequences and decks")},
+        {QStringLiteral("automation"), QT_TRANSLATE_NOOP("tc::Help", "Automation")},
         {QStringLiteral("export"), QT_TRANSLATE_NOOP("tc::Help", "Export")},
         {QStringLiteral("start"), QT_TRANSLATE_NOOP("tc::Help", "Getting started")},
     };
@@ -841,7 +933,7 @@ void showHelp(QWidget* parent, const QString& topic)
     text->setOpenExternalLinks(true);
     const Theme::Colors& c = Theme::colors();
     text->document()->setDefaultStyleSheet(QStringLiteral(
-        "h2 { font-size: 15pt; margin-bottom: 6px; } h3 { font-size: 11.5pt; margin-top: 14px; margin-bottom: 4px; color: %1; }"
+        "h2 { font-size: 17pt; margin-bottom: 6px; } h3 { font-size: 13.5pt; margin-top: 14px; margin-bottom: 4px; color: %1; }"
         "p, li { line-height: 140%; } td { padding: 3px 10px 3px 0; } .key { font-family: Consolas; font-weight: bold; }"
         ".tip { color: %2; }")
         .arg(c.accent.name(), c.muted.name()));

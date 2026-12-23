@@ -23,6 +23,9 @@ struct PeakLevel {
     int64_t blocks() const { return data.empty() ? 0 : int64_t(data.size()) / 4; }
 };
 
+struct TimeShift;
+struct Tone;
+
 class Source {
 public:
     ~Source();
@@ -35,6 +38,10 @@ public:
     int rate = 0;       // project rate
     bool droppedChannels = false; // the file had more than two channels
 
+    // Made by a time shift: what it was made from (null: an imported file; `path` is then that file)
+    std::shared_ptr<const TimeShift> shift;
+    std::shared_ptr<const Tone> tone; // a test signal made by Tapecut (`path` is only a name)
+
     const float* samples() const { return m_data; } // interleaved, `channels` per frame
     float sample(int64_t frame, int channel) const
     {
@@ -46,9 +53,12 @@ public:
 
     // Opens a finished cache file. Used by the loader.
     bool mapCache(const QString& cachePath, QString* error);
+    // Samples in memory instead (previews; without peaks). Returns where to write them.
+    float* allocate(int64_t frameCount, int channelCount, int sampleRate);
 
 private:
     QFile m_cache;
+    std::vector<float> m_own;
     const float* m_data = nullptr;
 };
 
@@ -63,6 +73,11 @@ struct LoadProgress {
 // folder. Fast when the same file was loaded before (the cache is reused).
 std::shared_ptr<Source> loadSource(const QString& path, int projectRate, const QString& cacheDir,
                                    const LoadProgress& lp, QString* error);
+
+// Cache files of a source: `base` is their path without the ending.
+QString sourceKey(const QString& path, int rate); // changes with the file
+bool reuseCache(Source& s, const QString& base); // false: not there
+bool finishCache(Source& s, const QString& base, QString* error); // the samples are written: makes the peaks
 
 // Size of the cache folder in bytes, and removal of all of it.
 qint64 cacheSize(const QString& cacheDir);

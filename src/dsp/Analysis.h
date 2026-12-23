@@ -63,7 +63,7 @@ private:
 // Learns the noise profile (power per FFT bin) from a range of the program, after the
 // channel stage. With a == b the quietest parts of the whole program are used.
 std::vector<float> learnNoiseProfile(const RenderPlan& plan, const ChainParams& channelParams, int rate,
-                                     int64_t a, int64_t b, std::atomic<bool>* cancel = nullptr);
+                                     int64_t a, int64_t b, std::atomic<bool>* cancel = nullptr, std::atomic<int>* progress = nullptr);
 
 // Levels of a range before the effects, after the channel stage (1CH / 2CH): for normalizing
 // to an average level.

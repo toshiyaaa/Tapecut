@@ -31,7 +31,11 @@ QLabel[role="note"] { color: @muted@; }
 QLabel[role="warn"] { color: @warn@; }
 QLabel[role="time"] {
   color: @accent@; background: @inset@; border-radius: 3px; padding: 1px 10px;
-  font-family: "Consolas", "Cascadia Mono", monospace; font-size: 22px; font-weight: bold;
+  font-family: "Consolas", "Cascadia Mono", monospace; font-size: 31px; font-weight: bold;
+}
+QLabel[role="remain"] {
+  color: @text@; background: @inset@; border-radius: 3px; padding: 1px 10px;
+  font-family: "Consolas", "Cascadia Mono", "Yu Gothic UI", monospace; font-size: 21px; font-weight: bold;
 }
 QLabel[role="value"] { color: @text@; font-family: "Consolas", "Cascadia Mono", monospace; }
 QLabel[role="format"] {
@@ -51,7 +55,8 @@ QPushButton:checked, QToolButton:checked { color: @onAccent@; background: @accen
 QPushButton:disabled, QToolButton:disabled { color: @faint@; background: @buttonDisabled@; border-color: transparent; }
 QPushButton[kind="primary"]:enabled { color: #FFFFFF; background: @accentDark@; }
 QPushButton[kind="primary"]:enabled:hover { background: @accentHover@; }
-QToolButton[kind="transport"] { min-width: 34px; min-height: 30px; padding: 2px; }
+QToolButton[kind="transport"] { min-width: 31px; min-height: 30px; padding: 2px; }
+QToolButton[kind="playMode"] { min-height: 30px; padding: 2px 5px; }
 QToolButton[kind="flat"] { background: transparent; }
 QToolButton[kind="flat"]:hover { background: @button@; }
 QToolButton::menu-indicator { image: none; }
@@ -59,10 +64,12 @@ QToolButton[kind="help"] { min-width: 22px; max-width: 22px; min-height: 22px; m
     border-radius: 11px; border: 1px solid @border@; background: @button@; color: @accent@; font-weight: bold; font-size: 13px; }
 QToolButton[kind="help"]:hover { background: @accentDark@; color: #FFFFFF; }
 QLabel[role="plateTitle"] { color: @text@; font-weight: bold; font-size: 12px; letter-spacing: 2px; }
+QToolButton[kind="tight"] { padding: 1px 7px 2px 7px; }
 QToolButton[kind="vzoom"] { background: @raised@; color: @muted@; min-height: 26px; padding: 1px 10px; }
 QToolButton[kind="vzoom"][active="true"] { color: @accent@; border: 1px solid @accent@; }
 QToolButton[kind="vzoom"]:hover { background: @button@; }
-QLabel[role="bypass"] { color: #FFFFFF; background: #C0392B; border-radius: 4px; padding: 2px 8px; font-weight: bold; }
+QToolButton[kind="bypass"] { padding: 2px 12px; }
+QToolButton[kind="bypass"]:checked { color: #FFFFFF; background: #C0392B; }
 
 /* Inputs */
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
@@ -112,14 +119,12 @@ QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }
 
 QTabWidget::pane { border: none; background: @panel@; border-radius: 0 8px 8px 8px; top: -1px; }
 QTabBar::tab {
-  color: @muted@; background: @raised@; border: none; padding: 6px 14px; margin-right: 2px;
+  color: @muted@; background: @raised@; border: none; padding: 6px 10px; margin-right: 2px;
   border-top-left-radius: 6px; border-top-right-radius: 6px; font-weight: bold;
 }
 QTabBar::tab:selected { color: @text@; background: @panel@; }
 QTabBar::tab:hover:!selected { color: @text@; }
 
-QProgressBar { background: @button@; border: none; border-radius: 2px; min-height: 8px; max-height: 8px; text-align: center; }
-QProgressBar::chunk { background: @accent@; border-radius: 2px; }
 
 QScrollBar:vertical { background: @inset@; border: none; width: 10px; margin: 0; }
 QScrollBar:horizontal { background: @inset@; border: none; height: 10px; margin: 0; }
@@ -130,3 +135,29 @@ QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QScrollArea { background: transparent; border: none; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 QSplitter::handle { background: @bg@; }
+QSplitter::handle:hover { background: @buttonHover@; }
+
+/* Dialogs: larger than the main window (the letters: app/DialogFit) */
+QDialog QPushButton { min-height: 32px; padding: 2px 16px 3px 16px; }
+QDialogButtonBox QPushButton { min-width: 84px; }
+QDialog QLineEdit, QDialog QComboBox, QDialog QSpinBox, QDialog QDoubleSpinBox { min-height: 31px; padding-left: 8px; }
+QDialog QLabel[role="heading"] { font-size: 18px; }
+QDialog QCheckBox::indicator, QDialog QRadioButton::indicator { width: 19px; height: 19px; }
+QDialog QRadioButton::indicator { border-radius: 10px; }
+QDialog QRadioButton::indicator:checked { border: 6px solid @accent@; width: 9px; height: 9px; }
+QMessageBox QLabel#qt_msgbox_label { padding: 10px 10px 10px 4px; }
+
+/* Sequences and decks */
+QTabBar#sequences::tab:selected { color: @onAccent@; background: @accent@; }
+QToolButton[kind="sequence"], QToolButton[kind="target"] { padding: 3px 10px; min-height: 20px; }
+QToolButton[kind="deckName"] { font-size: 13pt; font-weight: bold; padding: 0; min-height: 24px; }
+QToolButton[kind="deckMute"], QToolButton[kind="deckSolo"] { font-weight: bold; padding: 0; min-height: 16px; }
+QToolButton[kind="masterName"] { font-size: 9pt; font-weight: bold; padding: 0; min-height: 24px; }
+QToolButton[kind="deckTap"] { font-size: 8pt; font-weight: bold; padding: 0; min-height: 24px; }
+QToolButton[kind="deckTap"]:checked { background: #e08a26; color: black; }
+QToolButton[kind="deckMute"]:checked { background: #c0392b; color: white; }
+QToolButton[kind="deckSolo"]:checked { background: #e0a526; color: black; }
+QToolButton[kind="deckFx"] { font-size: 8pt; font-weight: bold; padding: 0; min-height: 16px; }
+QToolButton[kind="deckFx"][fx="none"] { color: #7f8791; }
+QToolButton[kind="deckFx"][fx="on"] { background: #8a63f5; color: white; }
+QToolButton[kind="deckFx"][fx="paused"] { color: #8a63f5; border: 1px solid #8a63f5; text-decoration: line-through; }

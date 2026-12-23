@@ -24,7 +24,7 @@ static constexpr uint32_t kCacheVersion = 1;
 
 Source::~Source()
 {
-    if (m_data)
+    if (m_data && m_own.empty())
         m_cache.unmap(reinterpret_cast<uchar*>(const_cast<float*>(m_data)));
 }
 
@@ -46,6 +46,16 @@ bool Source::mapCache(const QString& cachePath, QString* error)
         return false;
     }
     return true;
+}
+
+float* Source::allocate(int64_t frameCount, int channelCount, int sampleRate)
+{
+    frames = frameCount;
+    channels = channelCount;
+    rate = sampleRate;
+    m_own.assign(size_t(frameCount * channelCount), 0.0f);
+    m_data = m_own.data();
+    return m_own.data();
 }
 
 static void buildPeaks(Source& s)
@@ -132,7 +142,7 @@ static bool loadPeaks(Source& s, const QString& path)
     return s.channels >= 1 && s.channels <= 2 && s.frames > 0;
 }
 
-static QString cacheKey(const QString& path, int rate)
+QString sourceKey(const QString& path, int rate)
 {
     const QFileInfo fi(path);
     QCryptographicHash h(QCryptographicHash::Sha1);
@@ -142,6 +152,22 @@ static QString cacheKey(const QString& path, int rate)
     h.addData(QByteArray::number(rate));
     h.addData(QByteArray::number(kCacheVersion));
     return QString::fromLatin1(h.result().toHex().left(24));
+}
+
+bool reuseCache(Source& s, const QString& base)
+{
+    QString e;
+    return QFileInfo::exists(base + QStringLiteral(".f32")) && loadPeaks(s, base + QStringLiteral(".peaks")) &&
+           s.mapCache(base + QStringLiteral(".f32"), &e);
+}
+
+bool finishCache(Source& s, const QString& base, QString* error)
+{
+    if (!s.mapCache(base + QStringLiteral(".f32"), error))
+        return false;
+    buildPeaks(s);
+    savePeaks(s, base + QStringLiteral(".peaks"));
+    return true;
 }
 
 std::shared_ptr<Source> loadSource(const QString& path, int projectRate, const QString& cacheDir,
@@ -154,7 +180,7 @@ std::shared_ptr<Source> loadSource(const QString& path, int projectRate, const Q
     const auto report = [&lp](double v) { if (lp.progress) lp.progress(std::clamp(v, 0.0, 1.0)); };
 
     QDir().mkpath(cacheDir);
-    const QString key = cacheKey(path, projectRate);
+    const QString key = sourceKey(path, projectRate);
     const QString cachePath = QDir(cacheDir).filePath(key + QStringLiteral(".f32"));
     const QString peakPath = QDir(cacheDir).filePath(key + QStringLiteral(".peaks"));
 

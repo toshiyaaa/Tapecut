@@ -1,0 +1,39 @@
+<h2>Blocks and groups</h2>
+<p>The program is divided into <b>blocks</b>. Every imported file and every part you split off is one, with its name and color above the waveform, so you can see what is what after they are joined. When a file is put into the middle of a block, the parts before and after it become blocks of their own.</p>
+<h3>Choosing and moving</h3>
+<table>
+<tr><td>Click</td><td>Click the name above the waveform or a block in the list. With Ctrl or Shift you can choose several.</td></tr>
+<tr><td>Drag</td><td>Drag the name above the waveform to move the block <b>freely in time</b>. The other blocks stay where they are; what is left empty is a <b>gap</b> (silence). Moved past the end, the program gets longer. It snaps to the ends of blocks, markers and the cursor (not while Alt is held).</td></tr>
+<tr><td>Lay over</td><td>Released over another block, <b>the part they share becomes a crossfade</b>. Put into the middle of a longer block, it splits that block in two. A block that is covered completely is gone (this can be undone).</td></tr>
+<tr><td>Release with Ctrl</td><td>The block goes to the colored line and the others make room. “↑ Earlier” and “↓ Later” in the list do the same step by step.</td></tr>
+<tr><td>Moving the ends</td><td>Drag the <b>upright bars</b> (brackets) at both ends of the waveform to make a block shorter or longer. What was taken off <b>can be pulled out again as far as the recording goes</b>; a dashed frame shows how much there is. Fades have their small squares in the row of the name, the length is changed below it, at the ends of the waveform. The other blocks stay (while Ctrl is held, what follows moves along).</td></tr>
+<tr><td>Where something was cut out</td><td>A cut inside a block can be dragged as well, which <b>brings back the deleted sound</b>. When all of it is back, “Joined again” is shown and the cut is gone. What follows moves along.</td></tr>
+<tr><td>Crossfade</td><td><b>Click</b> the part where blocks overlap to change the curve or the length, or to turn the crossfade off. Nothing moves then: the sound changes over in the middle. Click the join to turn it on again.</td></tr>
+<tr><td>Selection tool</td><td>With the arrow left of the waveform (V), blocks can be dragged by their waveform too, not only by their name.</td></tr>
+<tr><td>Starts at</td><td>Type a time in this box below the list and the block moves there.</td></tr>
+<tr><td>Removing gaps</td><td>Click the hatched band of a gap and press Delete. Blocks → Close the gaps removes all of them.</td></tr>
+<tr><td>Rename</td><td>Double-click the name.</td></tr>
+<tr><td class="key">Ctrl+K</td><td>Splits at the cursor.</td></tr>
+<tr><td class="key">Ctrl+Shift+K</td><td>Makes the selection a block.</td></tr>
+<tr><td class="key">Ctrl+J</td><td>Joins chosen blocks that lie side by side into one.</td></tr>
+</table>
+<h3>Groups</h3>
+<table>
+<tr><td class="key">Ctrl+G</td><td>Puts the chosen blocks into one group (they need not lie side by side). When they are from different groups, <b>those groups are joined</b>. When they are only part of a group, that part becomes a new group.</td></tr>
+<tr><td class="key">Ctrl+Shift+G</td><td>Takes them out of their group.</td></tr>
+</table>
+<p>A click on a block of a group in the waveform chooses the whole group, and it moves together. <b>Alt and click</b> chooses only the one block. A click on the name of the group in the list chooses all of it too.</p>
+<h3>Block bounce</h3>
+<p>Blocks → “Bounce the blocks…” (Ctrl+Alt+G) makes <b>one waveform with the effects, automation, fades and levels in it</b> of the chosen blocks (or their group), and puts it in the same place.</p>
+<ul>
+<li>You choose whether only the effects of the blocks go in, or also the effects and automation of the deck. The effects of the master never do (with a single deck: whether the effects of the master, the whole program, go in).</li>
+<li>Afterwards the settings that went in are reset. <b>They cannot be brought back later</b> (only while the project is open, Ctrl+Z undoes the bounce).</li>
+<li>The sound goes to a new WAV file (32 bit float); the recordings are not changed. It is in the folder “(project) bounce” beside the project, or in “Tapecut bounce” in the music folder when the project was not saved yet. The project needs this file: do not delete it.</li>
+</ul>
+<h3>Beginning, end and level</h3>
+<p>Below the list you set fades, <b>crossfades</b> and the level of the chosen block. When several are chosen, each of them gets the setting.</p>
+<p>A crossfade lays the block over its neighbour. You set its <b>length</b> and its <b>curve</b> (linear, S-curve and so on); “As it is” takes it off. Where there is no sound to spare, as at the ends of two files, the two overlap and what follows moves up, as far as the next gap. Without the crossfade it goes back.</p>
+<p><b>Fades at both sides of a gap</b>: click the band of the gap, and “Left block” and “Right block” appear below the list. The fade-out at the end of the left one and the fade-in at the beginning of the right one are set apart from each other, with their length and curve. The Fade in and Fade out buttons of the toolbar do it too.</p>
+<h3>Exporting them one by one</h3>
+<p>“Export each” (<span class="key">Ctrl+Alt+E</span>) makes a file for each group, and for each block without a group. Crossfades with neighbours are left out: each file has its sound to the very ends.</p>
+<p class="tip">Everything can be undone (Ctrl+Z) and is saved with the project.</p>

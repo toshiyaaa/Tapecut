@@ -7,6 +7,7 @@
 
 #include "../dsp/ChainParams.h"
 #include "AudioFile.h"
+#include "Program.h"
 #include "Timeline.h"
 
 #include <QString>
@@ -26,11 +27,16 @@ struct ExportTarget {
 struct ExportJob {
     RenderPlanPtr plan;
     ChainParamsPtr params;
+    ProgramPtr program; // when there is more than one chain (then in place of plan and params)
     int projectRate = 48000;
     int64_t from = 0, to = 0;
     std::vector<ExportTarget> targets;
     int threads = 0;        // 0: all cores
     bool singlePass = false; // one thread, no segments (for comparison)
+    // For the least possible loss: one unbroken pass, conversion of the sample rate in 64 bit, noise-shaped
+    // dither at 16 bit, the finest MP3 encoding, and no overs between the samples (the whole file is then
+    // turned down by as much as it takes). Several times slower.
+    bool highQuality = false;
 };
 
 struct ExportResult {
@@ -39,6 +45,7 @@ struct ExportResult {
     QString error;
     double seconds = 0;     // time taken
     int64_t frames = 0;     // project frames rendered
+    double loweredDb = 0;   // high quality: the most a file was turned down, 0 = not at all
     double peakDb = -240;   // highest sample of the processed output (before conversion)
 };
 
@@ -47,5 +54,6 @@ ExportResult runExport(const ExportJob& job, const std::function<void(double)>& 
 // Renders a range through the chain into memory (interleaved, the chain's channels). Used by tests.
 std::vector<float> renderRange(const RenderPlan& plan, const ChainParamsPtr& params, int rate, int64_t from, int64_t to,
                                int64_t warmup, int* channels);
+std::vector<float> renderRange(const ProgramPtr& program, int rate, int64_t from, int64_t to, int64_t warmup, int* channels);
 
 } // namespace tc

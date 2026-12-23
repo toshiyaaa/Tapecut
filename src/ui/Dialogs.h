@@ -2,6 +2,7 @@
 #pragma once
 // Dialogs: new project, import check, export, settings, about.
 
+#include "../core/Tone.h"
 #include "../core/AudioFile.h"
 #include "../core/Exporter.h"
 #include "../core/Project.h"
@@ -41,6 +42,36 @@ private:
     QLabel* m_summary;
 };
 
+// ---- Test signal: a tone or noise, 1 minute long
+// Before blocks are bounced: with the effects of the deck or without, and what is lost
+class BounceDialog : public QDialog {
+    Q_OBJECT
+public:
+    // `deck`: "" with a single deck. `others`: more blocks are on the deck
+    BounceDialog(QWidget* parent, int blocks, const QString& deck, bool deckHasEffects, bool others);
+    bool withDeck() const;
+    void setWithDeck(bool on);
+
+private:
+    QButtonGroup* m_what;
+};
+
+class ToneDialog : public QDialog {
+    Q_OBJECT
+public:
+    enum class Place { Cursor = 0, Start = 1, End = 2, Range = 3 };
+    ToneDialog(QWidget* parent, int rate, int channels, double referenceDb, bool hasRange = false);
+    Tone tone() const;
+    Place place() const;
+
+private:
+    void kindChanged();
+    int m_projectRate;
+    QButtonGroup *m_kind, *m_channels, *m_place;
+    QDoubleSpinBox *m_hz, *m_level;
+    QLabel* m_note;
+};
+
 // ---- Import check: what the files hold, and what Tapecut will do with them
 struct ImportFile {
     QString path;
@@ -50,9 +81,9 @@ struct ImportFile {
 class ImportCheckDialog : public QDialog {
     Q_OBJECT
 public:
-    enum class Place { End = 0, Cursor = 1, ReplaceSelection = 2 };
+    enum class Place { End = 0, Cursor = 1, ReplaceSelection = 2, Range = 3 }; // Range: into it, its length stays
     ImportCheckDialog(QWidget* parent, const std::vector<ImportFile>& files, int projectRate, SampleFormat projectFormat,
-                      int projectChannels, bool projectEmpty, bool hasSelection);
+                      int projectChannels, bool projectEmpty, bool hasRange, bool hasSelection, Place first);
     Place place() const;
     // Text of what will happen for one file (also used in tests and the status bar).
     static QStringList notesFor(const AudioInfo& info, int projectRate, SampleFormat projectFormat, int projectChannels);
@@ -67,14 +98,25 @@ class ExportDialog : public QDialog {
 public:
     ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName,
                  bool splitChannels = false); // splitChannels: L and R as two mono files (name_L, name_R)
+    // One file for each unit (group or block); `chosen`: the blocks whose units are ticked at first (none: all)
+    ExportDialog(QWidget* parent, const Project& project, const std::vector<BlockUnit>& units, const std::vector<int>& chosen);
     bool selectionOnly() const;
     std::vector<ExportTarget> targets() const; // with full paths
+    std::vector<std::pair<int, std::vector<ExportTarget>>> unitTargets() const; // index of the unit, its files
+    bool highQuality() const;
     void accept() override;
 
 private:
+    ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName, bool splitChannels,
+                 const std::vector<BlockUnit>& units, const std::vector<int>& chosen);
     void updateState();
+    std::vector<ExportTarget> targetsFor(const QString& name) const;
     const Project& m_project;
     bool m_split;
+    std::vector<BlockUnit> m_units;
+    QTreeWidget* m_unitList = nullptr;
+    QRadioButton* m_fine = nullptr;
+    QCheckBox* m_number = nullptr;
     QRadioButton* m_all;
     QRadioButton* m_sel;
     QLineEdit* m_folder;

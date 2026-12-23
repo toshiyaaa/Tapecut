@@ -30,7 +30,12 @@ target_compile_definitions(tc_lame PRIVATE HAVE_CONFIG_H _CRT_SECURE_NO_WARNINGS
 add_library(tc_minimp3 INTERFACE)
 target_include_directories(tc_minimp3 INTERFACE minimp3)
 
-foreach(t tc_samplerate tc_lame)
+# --- Rubber Band Library 4.0.0 (GPL-2.0-or-later), with its own FFT and resampler
+add_library(tc_rubberband STATIC rubberband/single/RubberBandSingle.cpp)
+target_include_directories(tc_rubberband PUBLIC rubberband)
+target_compile_definitions(tc_rubberband PRIVATE _USE_MATH_DEFINES NOMINMAX)
+
+foreach(t tc_samplerate tc_lame tc_rubberband)
     if(MSVC)
         target_compile_options(${t} PRIVATE /W0 /utf-8)
     else()

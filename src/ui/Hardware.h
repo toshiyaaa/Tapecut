@@ -24,13 +24,15 @@ namespace tc {
 class Knob : public QWidget {
     Q_OBJECT
 public:
-    enum class Scale { Linear, Log };
+    enum class Scale { Linear, Log, Meter }; // Meter: that of the level meter, silence at the bottom
     Knob(const QString& label, double min, double max, double def, Scale scale, QWidget* parent);
     void setDetents(const std::vector<double>& values); // stepped knob
     void setFormat(std::function<QString(double)> f) { m_format = std::move(f); update(); }
     void setDecimals(int d, const QString& unit); // simple "12.3 dB" format
     void setBipolar(bool on) { m_bipolar = on; update(); } // the lit arc starts at 0 (gain)
     void setDiameter(int d);
+    void setAutomated(bool on) { if (on != m_automated) { m_automated = on; update(); } } // moved by automation: another colour
+    void setFader(bool on);              // drawn as a fader, as high as there is room
     void setCompact(bool on) { m_compact = on; updateGeometry(); update(); } // no min / max labels, less height
     void setValue(double v); // no signal
     double value() const { return m_value; }
@@ -69,7 +71,11 @@ private:
     bool m_bipolar = false;
     int m_d = 46;
     bool m_compact = false;
+    bool m_automated = false;
     int topMargin() const;
+    bool m_fader = false;
+    QRectF track() const; // of the fader
+    void paintFader();
     // drag
     bool m_dragging = false;
     double m_dragNorm = 0;

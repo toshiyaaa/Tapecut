@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "SidePanel.h"
+#include "Busy.h"
 
 #include "../app/AppSettings.h"
 #include "../app/Icons.h"
@@ -7,6 +8,7 @@
 #include "../audio/Player.h"
 #include "../core/AudioFile.h"
 #include "../core/Source.h"
+#include "BlockPanel.h"
 #include "Hardware.h"
 #include "WaveformView.h"
 
@@ -139,7 +141,7 @@ MarkerPanel::MarkerPanel(Project* project, QWidget* parent) : QWidget(parent), m
 
     auto* bar = new QHBoxLayout;
     bar->setSpacing(3);
-    auto* add = smallButton(tr("Add"), QStringLiteral("marker"), tr("Add a marker at the cursor or the position heard (K)"), this);
+    auto* add = smallButton(tr("Add"), QStringLiteral("marker"), tr("Add a marker at the cursor or the position heard (M)"), this);
     auto* rename = smallButton(tr("Rename"), QString(), tr("Change the name of the marker (F2, or double-click the name)"), this);
     auto* del = smallButton(tr("Delete"), QString(), tr("Delete the chosen markers (Delete)"), this);
     bar->addWidget(add);
@@ -169,6 +171,7 @@ MarkerPanel::MarkerPanel(Project* project, QWidget* parent) : QWidget(parent), m
     lay->addWidget(m_list, 1);
 
     m_count = Theme::makeLabel(QString(), "muted", this);
+    m_count->setWordWrap(true);
     lay->addWidget(m_count);
 
     m_list->installEventFilter(new ListKeys(m_list, {Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_F2, Qt::Key_Return, Qt::Key_Enter, Qt::Key_Up,
@@ -267,7 +270,7 @@ void MarkerPanel::rebuild()
     }
     if (current)
         m_list->setCurrentItem(current);
-    m_count->setText(ms.empty() ? tr("No markers yet. Press K (or Add) while playing or at the cursor.")
+    m_count->setText(ms.empty() ? tr("No markers yet. Press M (or Add) while playing or at the cursor.")
                                 : tr("Markers: %1").arg(ms.size()));
     m_rebuilding = false;
 }
@@ -336,7 +339,7 @@ void MarkerPanel::contextMenu(const QPoint& pos)
         connect(menu.addAction(tr("Delete")), &QAction::triggered, this, &MarkerPanel::removeSelected);
         menu.addSeparator();
     }
-    connect(menu.addAction(tr("Add a marker here (K)")), &QAction::triggered, this, &MarkerPanel::addRequested);
+    connect(menu.addAction(tr("Add a marker here (M)")), &QAction::triggered, this, &MarkerPanel::addRequested);
     QAction* all = menu.addAction(tr("Delete all markers…"));
     all->setEnabled(!ms.empty());
     connect(all, &QAction::triggered, this, [this]() {
@@ -725,6 +728,7 @@ void MediaPanel::stopPreview()
     if (m_previewCancel) {
         *m_previewCancel = true;
         m_previewCancel.reset();
+        Busy::clear(QStringLiteral("preview"));
     }
     ++m_previewGen;
     m_player->stop();
@@ -739,6 +743,7 @@ void MediaPanel::preview(const QString& path)
     stopPreview();
     emit previewStarted();
     m_previewPath = path;
+    Busy::set(QStringLiteral("preview"), tr("Reading %1…").arg(QFileInfo(path).fileName()));
     m_previewName->setText(tr("Reading %1…").arg(QFileInfo(path).fileName()));
     m_playBtn->setIcon(Icons::make(QStringLiteral("stop")));
     const int gen = m_previewGen;
@@ -756,6 +761,7 @@ void MediaPanel::preview(const QString& path)
             if (!self || self->m_previewGen != gen)
                 return;
             self->m_previewCancel.reset();
+            Busy::clear(QStringLiteral("preview"));
             if (!src) {
                 self->m_playBtn->setIcon(Icons::make(QStringLiteral("play")));
                 self->m_previewName->setText(tr("Cannot read: %1").arg(err));
@@ -800,12 +806,39 @@ SidePanel::SidePanel(Project* project, QWidget* parent) : QWidget(parent)
     m_media = new MediaPanel(project, m_tabs);
     m_tabs->addTab(m_markers, tr("Markers"));
     m_tabs->addTab(m_media, tr("Media"));
+    m_blocks = new BlockPanel(project, m_tabs);
+    m_tabs->addTab(m_blocks, tr("Blocks"));
     m_tabs->setCurrentIndex(QSettings().value(QStringLiteral("side/tab"), 0).toInt());
     connect(m_tabs, &QTabWidget::currentChanged, this, [](int i) { QSettings().setValue(QStringLiteral("side/tab"), i); });
     lay->addWidget(m_tabs);
+    const auto foldButton = [this](const char* name, const QString& tip, bool folded) {
+        auto* b = new QToolButton(this);
+        b->setObjectName(QLatin1String(name));
+        b->setIcon(Icons::make(QLatin1String(name)));
+        b->setIconSize(QSize(20, 20));
+        b->setToolTip(tip);
+        b->setFocusPolicy(Qt::NoFocus);
+        connect(Theme::Notifier::instance(), &Theme::Notifier::changed, b, [b, name]() { b->setIcon(Icons::make(QLatin1String(name))); });
+        connect(b, &QToolButton::clicked, this, [this, folded]() { emit foldRequested(folded); });
+        return b;
+    };
+    m_fold = foldButton("panelFold", tr("Fold the panel away (Ctrl+Shift+B)"), true);
+    m_tabs->setCornerWidget(m_fold, Qt::TopRightCorner);
+    m_unfold = foldButton("panelOpen", tr("Show the panel (Ctrl+Shift+B)"), false);
+    lay->addWidget(m_unfold, 0, Qt::AlignTop | Qt::AlignHCenter);
+    setFolded(false);
+}
+
+void SidePanel::setFolded(bool folded)
+{
+    m_folded = folded;
+    m_tabs->setVisible(!folded);
+    m_unfold->setVisible(folded);
+    setFixedWidth(folded ? 38 : 310);
 }
 
 void SidePanel::showMarkers() { m_tabs->setCurrentWidget(m_markers); }
 void SidePanel::showMedia() { m_tabs->setCurrentWidget(m_media); }
+void SidePanel::showBlocks() { m_tabs->setCurrentWidget(m_blocks); }
 
 } // namespace tc

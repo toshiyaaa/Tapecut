@@ -52,7 +52,7 @@ New-Item -ItemType Directory -Force $lic | Out-Null
 Copy-Item LICENSE (Join-Path $lic 'Tapecut-LICENSE-GPL-3.0.txt')
 Copy-Item THIRD-PARTY-NOTICES.md $lic
 Copy-Item -Recurse licenses\qt (Join-Path $lic 'qt')
-foreach ($p in @(@('lame', 'COPYING'), @('lame', 'LICENSE'), @('libsamplerate', 'COPYING'), @('minimp3', 'LICENSE'))) {
+foreach ($p in @(@('lame', 'COPYING'), @('lame', 'LICENSE'), @('libsamplerate', 'COPYING'), @('minimp3', 'LICENSE'), @('rubberband', 'COPYING'))) {
     $d = Join-Path $lic $p[0]
     New-Item -ItemType Directory -Force $d | Out-Null
     Copy-Item (Join-Path "third_party\$($p[0])" $p[1]) $d

@@ -27,6 +27,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTableWidget>
@@ -157,8 +158,128 @@ QStringList ImportCheckDialog::notesFor(const AudioInfo& i, int projectRate, Sam
     return notes;
 }
 
+BounceDialog::BounceDialog(QWidget* parent, int blocks, const QString& deck, bool deckHasEffects, bool others) : QDialog(parent)
+{
+    setWindowTitle(tr("Block bounce"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(12);
+    lay->addWidget(Theme::makeLabel(blocks == 1 ? tr("Make a new waveform of this block") : tr("Make one waveform of %1 blocks").arg(blocks), "heading", this));
+    auto* about = Theme::makeLabel(tr("The sound is written to a new file, which takes the place of the blocks. The recordings are not changed. The effects of the master are not put in."), "note", this);
+    if (deck.isEmpty())
+        about->setText(tr("The sound is written to a new file, which takes the place of the blocks. The recordings are not changed."));
+    about->setWordWrap(true);
+    lay->addWidget(about);
+    auto* box = new QGroupBox(tr("What is put into the sound"), this);
+    auto* rows = new QVBoxLayout(box);
+    rows->setSpacing(8);
+    m_what = new QButtonGroup(this);
+    auto* only = new QRadioButton(tr("Effects and automation of the blocks only"), box);
+    auto* all = new QRadioButton(deck.isEmpty() ? tr("Also the effects and automation of the master (whole program)") : tr("Also the effects and automation of %1").arg(deck), box);
+    m_what->addButton(only, 0);
+    m_what->addButton(all, 1);
+    only->setChecked(true);
+    rows->addWidget(only);
+    rows->addWidget(all);
+    if (!deckHasEffects) {
+        all->setEnabled(false);
+        all->setText(all->text() + QLatin1Char(' ') + tr("(none are set)"));
+    }
+    lay->addWidget(box);
+    auto* warn = Theme::makeLabel(QString(), "warn", this);
+    warn->setWordWrap(true);
+    lay->addWidget(warn);
+    const auto tell = [this, warn, deck, others]() {
+        QString text = withDeck() ? (deck.isEmpty() ? tr("Attention: all effect settings and automation of the blocks and of the master (whole program) are reset. They cannot be brought back.")
+                                                    : tr("Attention: all effect settings and automation of the blocks and of %1 are reset. They cannot be brought back.").arg(deck))
+                                  : tr("Attention: all effect settings and automation of the blocks are reset. They cannot be brought back.");
+        if (withDeck() && others)
+            text += QLatin1Char('\n') + tr("The other blocks lose these effects too: they sound different afterwards.");
+        text += QLatin1Char('\n') + tr("(Only right afterwards, while the project is open, Ctrl+Z still undoes it.)");
+        warn->setText(text);
+    };
+    connect(m_what, &QButtonGroup::idToggled, this, tell);
+    tell();
+    warn->setMinimumHeight(warn->fontMetrics().lineSpacing() * 5);
+    lay->addWidget(buttons(this, tr("Bounce")));
+    setMinimumWidth(600);
+}
+
+bool BounceDialog::withDeck() const { return m_what->checkedId() == 1; }
+void BounceDialog::setWithDeck(bool on) { m_what->button(on ? 1 : 0)->setChecked(true); }
+
+ToneDialog::ToneDialog(QWidget* parent, int rate, int channels, double referenceDb, bool hasRange) : QDialog(parent), m_projectRate(rate)
+{
+    setWindowTitle(tr("Test signal"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(10);
+    lay->addWidget(Theme::makeLabel(tr("Make a test signal of 1 minute"), "heading", this));
+    const auto group = [this, lay](const QString& title, const QStringList& items, int checked) {
+        auto* box = new QGroupBox(title, this);
+        auto* row = new QHBoxLayout(box);
+        auto* g = new QButtonGroup(box);
+        for (int i = 0; i < items.size(); ++i) {
+            auto* b = new QRadioButton(items[i], box);
+            g->addButton(b, i);
+            row->addWidget(b);
+            b->setChecked(i == checked);
+        }
+        row->addStretch();
+        lay->addWidget(box);
+        return g;
+    };
+    m_kind = group(tr("Sound"), {tr("Tone (sine)"), tr("White noise"), tr("Pink noise")}, 0);
+    auto* form = new QFormLayout;
+    m_hz = new QDoubleSpinBox(this);
+    m_hz->setRange(20, std::min(20000.0, rate * 0.45));
+    m_hz->setDecimals(0);
+    m_hz->setSuffix(QStringLiteral(" Hz"));
+    m_hz->setValue(1000);
+    form->addRow(tr("Frequency"), m_hz);
+    m_level = new QDoubleSpinBox(this);
+    m_level->setDecimals(1);
+    m_level->setSuffix(QStringLiteral(" dBFS"));
+    m_level->setRange(-80, 0);
+    m_level->setValue(referenceDb);
+    form->addRow(tr("Level"), m_level);
+    for (QDoubleSpinBox* b : {m_hz, m_level})
+        b->setMinimumWidth(160);
+    lay->addLayout(form);
+    m_note = Theme::makeLabel(QString(), "note", this);
+    m_note->setWordWrap(true);
+    lay->addWidget(m_note);
+    m_channels = group(tr("Channels"), {tr("2CH (stereo)"), tr("1CH (mono)")}, channels == 1 ? 1 : 0);
+    m_place = group(tr("Where"), {tr("At the cursor"), tr("At the start"), tr("At the end"), tr("Into the selection")}, hasRange ? 3 : 0);
+    m_place->button(3)->setEnabled(hasRange);
+    lay->addWidget(buttons(this, tr("Make")));
+    connect(m_kind, &QButtonGroup::idClicked, this, &ToneDialog::kindChanged);
+    kindChanged();
+    setMinimumWidth(520);
+}
+
+void ToneDialog::kindChanged()
+{
+    const auto kind = ToneKind(m_kind->checkedId());
+    m_hz->setEnabled(kind == ToneKind::Sine);
+    m_level->setMaximum(Tone::highestDb(kind));
+    m_note->setText(kind == ToneKind::Sine ? tr("The level is the one the digital meter shows. At first it is the reference level chosen below the meters.")
+                                           : tr("The level is the average (RMS); the peaks on the digital meter are up to 12 dB higher. In 2CH, L and R are different noise."));
+}
+
+Tone ToneDialog::tone() const
+{
+    Tone t;
+    t.kind = ToneKind(m_kind->checkedId());
+    t.hz = m_hz->value();
+    t.levelDb = m_level->value();
+    t.channels = m_channels->checkedId() == 1 ? 1 : 2;
+    t.frames = int64_t(m_projectRate) * 60;
+    return t;
+}
+
+ToneDialog::Place ToneDialog::place() const { return Place(m_place->checkedId()); }
+
 ImportCheckDialog::ImportCheckDialog(QWidget* parent, const std::vector<ImportFile>& files, int projectRate, SampleFormat projectFormat,
-                                     int projectChannels, bool projectEmpty, bool hasSelection)
+                                     int projectChannels, bool projectEmpty, bool hasRange, bool hasSelection, Place first)
     : QDialog(parent)
 {
     setWindowTitle(tr("Import"));
@@ -189,20 +310,20 @@ ImportCheckDialog::ImportCheckDialog(QWidget* parent, const std::vector<ImportFi
     lay->addWidget(table, 1);
     if (!projectEmpty) {
         auto* box = new QGroupBox(tr("Where"), this);
-        auto* row = new QHBoxLayout(box);
+        auto* rows = new QVBoxLayout(box);
+        rows->setSpacing(6);
         m_place = new QButtonGroup(box);
-        auto* end = new QRadioButton(tr("At the end"), box);
-        auto* cur = new QRadioButton(tr("At the cursor"), box);
-        auto* rep = new QRadioButton(tr("Replace the selection"), box);
-        rep->setEnabled(hasSelection);
-        m_place->addButton(end, 0);
-        m_place->addButton(cur, 1);
-        m_place->addButton(rep, 2);
-        end->setChecked(true);
-        row->addWidget(end);
-        row->addWidget(cur);
-        row->addWidget(rep);
-        row->addStretch();
+        const auto choice = [&](Place place, const QString& text, bool on) {
+            auto* b = new QRadioButton(text, box);
+            b->setEnabled(on);
+            b->setChecked(place == first);
+            m_place->addButton(b, int(place));
+            rows->addWidget(b);
+        };
+        choice(Place::Cursor, tr("At the cursor: split there and put in between, what follows moves to the right"), true);
+        choice(Place::Range, tr("Into the selection: its length stays (too short: the rest is empty, too long: what does not fit stays out, marked +)"), hasRange);
+        choice(Place::End, tr("At the end"), true);
+        choice(Place::ReplaceSelection, tr("Instead of the selection, in full length: what follows moves"), hasSelection);
         lay->addWidget(box);
     }
     auto* skip = new QCheckBox(tr("Do not ask when a file has the same format as the project"), this);
@@ -222,9 +343,21 @@ ImportCheckDialog::Place ImportCheckDialog::place() const
 
 ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName,
                            bool splitChannels)
-    : QDialog(parent), m_project(project), m_split(splitChannels)
+    : ExportDialog(parent, project, hasSelection, suggestedName, splitChannels, {}, {})
 {
-    setWindowTitle(m_split ? tr("Export L and R as two mono files") : tr("Export"));
+}
+
+ExportDialog::ExportDialog(QWidget* parent, const Project& project, const std::vector<BlockUnit>& units, const std::vector<int>& chosen)
+    : ExportDialog(parent, project, false, QString(), false, units, chosen)
+{
+}
+
+ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName, bool splitChannels,
+                           const std::vector<BlockUnit>& units, const std::vector<int>& chosen)
+    : QDialog(parent), m_project(project), m_split(splitChannels), m_units(units)
+{
+    const bool each = !units.empty();
+    setWindowTitle(each ? tr("Export by block") : m_split ? tr("Export L and R as two mono files") : tr("Export"));
     auto* lay = new QVBoxLayout(this);
     lay->setSpacing(10);
     auto* head = new QHBoxLayout;
@@ -243,16 +376,44 @@ ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSele
     rr->addWidget(m_sel);
     rr->addStretch();
     lay->addWidget(rangeBox);
+    if (each) {
+        rangeBox->hide();
+        auto* unitBox = new QGroupBox(tr("Files: one for each group, and for each block without a group"), this);
+        auto* ul = new QVBoxLayout(unitBox);
+        m_unitList = new QTreeWidget(unitBox);
+        m_unitList->setHeaderLabels({tr("Name of the file"), tr("Blocks"), tr("Length")});
+        m_unitList->setRootIsDecorated(false);
+        m_unitList->setMinimumHeight(150);
+        m_unitList->header()->setStretchLastSection(false);
+        m_unitList->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+        m_unitList->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        m_unitList->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+        for (const BlockUnit& u : units) {
+            auto* it = new QTreeWidgetItem(m_unitList, {u.name, QString::number(u.ids.size()), timeText(u.length, project.rate())});
+            const bool on = chosen.empty() || std::any_of(u.ids.begin(), u.ids.end(), [&](int id) { return std::find(chosen.begin(), chosen.end(), id) != chosen.end(); });
+            it->setCheckState(0, on ? Qt::Checked : Qt::Unchecked);
+            it->setTextAlignment(1, Qt::AlignCenter);
+        }
+        ul->addWidget(m_unitList);
+        m_number = new QCheckBox(tr("Number the files in the order of the program (01, 02 …)"), unitBox);
+        ul->addWidget(m_number);
+        lay->addWidget(unitBox);
+        connect(m_unitList, &QTreeWidget::itemChanged, this, &ExportDialog::updateState);
+        connect(m_number, &QCheckBox::toggled, this, &ExportDialog::updateState);
+    }
 
     auto* fileBox = new QGroupBox(tr("File"), this);
     auto* fg = new QGridLayout(fileBox);
     m_folder = new QLineEdit(AppSettings::lastFolder("export"), fileBox);
-    auto* browse = new QPushButton(tr("Browse…"), fileBox);
+    auto* browse = new QPushButton(tr("Browse"), fileBox);
     m_name = new QLineEdit(suggestedName, fileBox);
     fg->addWidget(new QLabel(tr("Folder"), fileBox), 0, 0);
     fg->addWidget(m_folder, 0, 1);
     fg->addWidget(browse, 0, 2);
-    fg->addWidget(new QLabel(tr("Name"), fileBox), 1, 0);
+    auto* nameLabel = new QLabel(tr("Name"), fileBox);
+    fg->addWidget(nameLabel, 1, 0);
+    nameLabel->setVisible(!each);
+    m_name->setVisible(!each);
     fg->addWidget(m_name, 1, 1, 1, 2);
     lay->addWidget(fileBox);
     connect(browse, &QPushButton::clicked, this, [this]() {
@@ -304,6 +465,18 @@ ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSele
     g->addWidget(m_mp3Note, 3, 0, 1, 6);
     lay->addWidget(fmtBox);
 
+    auto* wayBox = new QGroupBox(tr("Method"), this);
+    auto* wl = new QHBoxLayout(wayBox);
+    auto* fast = new QRadioButton(tr("High speed"), wayBox);
+    m_fine = new QRadioButton(tr("Highest quality (takes longer)"), wayBox);
+    (AppSettings::exportFine() ? m_fine : fast)->setChecked(true);
+    wl->addWidget(fast);
+    wl->addSpacing(12);
+    wl->addWidget(m_fine);
+    wl->addStretch();
+    lay->addWidget(wayBox);
+    connect(m_fine, &QRadioButton::toggled, this, &ExportDialog::updateState);
+
     m_info = Theme::makeLabel(QString(), "muted", this);
     m_info->setWordWrap(true);
     lay->addWidget(m_info);
@@ -337,16 +510,58 @@ void ExportDialog::updateState()
     if (m_split)
         m_info->setText(tr("Two files of 1CH each: “%1_L” (left) and “%1_R” (right), with the effects as you hear them.").arg(m_name->text().trimmed()));
     else
-        m_info->setText(tr("Channels: %1CH (as set in the project). Fast export uses %2 CPU threads; all formats are written in one pass.")
-                        .arg(m_project.channels()).arg(threads));
+        m_info->setText(tr("Channels: %1CH (as set in the project).").arg(m_project.channels()));
+    m_info->setText(m_info->text() + QLatin1Char('\n') +
+                    (m_fine->isChecked() ? tr("Highest quality: everything in one unbroken pass, the sample rate converted in 64 bit, dither shaped so it is heard least (16 bit), "
+                                              "the most careful MP3 encoding. If the sound would clip between the samples, the whole file is turned down just enough.")
+                                         : tr("High speed: %1 CPU threads share the work; all formats are written in one pass.").arg(threads)));
 }
 
 bool ExportDialog::selectionOnly() const { return m_sel->isChecked(); }
 
+bool ExportDialog::highQuality() const { return m_fine->isChecked(); }
+
+std::vector<std::pair<int, std::vector<ExportTarget>>> ExportDialog::unitTargets() const
+{
+    std::vector<std::pair<int, std::vector<ExportTarget>>> out;
+    static const QRegularExpression bad(QStringLiteral("[\\\\/:*?\"<>|\\x00-\\x1f]"));
+    std::set<QString> used;
+    int n = 0;
+    for (int i = 0; m_unitList && i < int(m_units.size()); ++i) {
+        if (m_unitList->topLevelItem(i)->checkState(0) != Qt::Checked)
+            continue;
+        ++n;
+        QString name = m_units[size_t(i)].name;
+        name.replace(bad, QStringLiteral("_"));
+        while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' ')))
+            name.chop(1);
+        if (name.isEmpty())
+            name = QStringLiteral("block");
+        if (m_number->isChecked())
+            name = QStringLiteral("%1_%2").arg(n, 2, 10, QLatin1Char('0')).arg(name);
+        const QString base = name;
+        for (int k = 2; !used.insert(name.toLower()).second; ++k)
+            name = QStringLiteral("%1 (%2)").arg(base).arg(k);
+        out.push_back({i, targetsFor(name)});
+    }
+    return out;
+}
+
 std::vector<ExportTarget> ExportDialog::targets() const
 {
+    if (m_unitList) {
+        std::vector<ExportTarget> all;
+        for (const auto& [i, list] : unitTargets())
+            all.insert(all.end(), list.begin(), list.end());
+        return all;
+    }
+    return targetsFor(m_name->text().trimmed());
+}
+
+std::vector<ExportTarget> ExportDialog::targetsFor(const QString& name) const
+{
     std::vector<ExportTarget> out;
-    const QString base = QDir(QDir::fromNativeSeparators(m_folder->text().trimmed())).filePath(m_name->text().trimmed());
+    const QString base = QDir(QDir::fromNativeSeparators(m_folder->text().trimmed())).filePath(name);
     WriteFormat pcm;
     pcm.sampleRate = m_rate->currentData().toInt();
     pcm.sampleFormat = SampleFormat(m_bits->currentData().toInt());
@@ -390,8 +605,12 @@ std::vector<ExportTarget> ExportDialog::targets() const
 void ExportDialog::accept()
 {
     const QString folder = QDir::fromNativeSeparators(m_folder->text().trimmed());
-    if (m_name->text().trimmed().isEmpty() || folder.isEmpty() || !QFileInfo(folder).isDir()) {
+    if ((!m_unitList && m_name->text().trimmed().isEmpty()) || folder.isEmpty() || !QFileInfo(folder).isDir()) {
         QMessageBox::warning(this, windowTitle(), tr("Choose a folder that exists and enter a file name."));
+        return;
+    }
+    if (m_unitList && unitTargets().empty()) {
+        QMessageBox::warning(this, windowTitle(), tr("Tick at least one group or block."));
         return;
     }
     const auto t = targets();
@@ -407,6 +626,7 @@ void ExportDialog::accept()
         QMessageBox::question(this, windowTitle(), tr("These files exist already. Replace them?\n\n%1").arg(existing.join(QLatin1Char('\n')))) != QMessageBox::Yes)
         return;
     AppSettings::setLastFolder("export", folder);
+    AppSettings::setExportFine(m_fine->isChecked());
     QDialog::accept();
 }
 
@@ -660,7 +880,7 @@ DeclickDialog::DeclickDialog(const std::vector<Click>& clicks, int rate, QWidget
     m_sens->setPageStep(1);
     m_sens->setTickPosition(QSlider::TicksBelow);
     m_sensText = new QLabel(this);
-    m_sensText->setMinimumWidth(180);
+    m_sensText->setMinimumWidth(220);
     row->addWidget(m_sens, 1);
     row->addWidget(m_sensText);
     form->addRow(tr("Sensitivity"), row);
@@ -805,8 +1025,8 @@ void showAbout(QWidget* parent)
         "<a href=\"https://apps.fhs.co.jp/tapecut/\">apps.fhs.co.jp/tapecut</a> · apps@fhs.fukuoka.jp</p>"
         "<p>This program is free software under the GNU General Public License version 3. "
         "It comes with no warranty.</p>"
-        "<p>It uses Qt (LGPL-3.0), LAME (LGPL-2.0-or-later) for MP3 writing, minimp3 (CC0) for MP3 reading and "
-        "libsamplerate (BSD-2-Clause) for sample-rate conversion. Their licences are in the “licenses” folder of the installation.</p>")
+        "<p>It uses Qt (LGPL-3.0), LAME (LGPL-2.0-or-later) for MP3 writing, minimp3 (CC0) for MP3 reading, "
+        "libsamplerate (BSD-2-Clause) for sample-rate conversion and the Rubber Band Library (GPL-2.0-or-later) for time shifts. Their licences are in the “licenses” folder of the installation.</p>")
         .arg(QStringLiteral(TAPECUT_COPYRIGHT), QStringLiteral(TAPECUT_COMPANY)));
     lay->addWidget(text);
     auto* box = new QDialogButtonBox(QDialogButtonBox::Close, &d);

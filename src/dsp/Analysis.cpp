@@ -206,7 +206,7 @@ RangeLevels measureRange(const RenderPlan& plan, const ChainParams& params, int 
 }
 
 std::vector<float> learnNoiseProfile(const RenderPlan& plan, const ChainParams& channelParams, int rate,
-                                     int64_t a, int64_t b, std::atomic<bool>* cancel)
+                                     int64_t a, int64_t b, std::atomic<bool>* cancel, std::atomic<int>* progress)
 {
     const int n = nrFftSizeFor(rate);
     const int bins = n / 2 + 1;
@@ -240,6 +240,8 @@ std::vector<float> learnNoiseProfile(const RenderPlan& plan, const ChainParams& 
     for (int64_t pos = a; pos <= a + span; pos += hop) {
         if (cancel && cancel->load())
             return {};
+        if (progress)
+            *progress = int((pos - a) * 950 / (span + 1));
         plan.render(pos, n, L.data(), R.data());
         // channel stage only (no noise reduction etc.): apply polarity / mono directly
         for (int i = 0; i < n; ++i)

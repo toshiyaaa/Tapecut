@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "AppSettings.h"
 
+#include <algorithm>
 #include <QDir>
 #include <QFileInfo>
 #include <QSettings>
@@ -69,5 +70,15 @@ QString cacheDir()
 
 int exportThreads() { return std::max(0, s().value("export/threads", 0).toInt()); }
 void setExportThreads(int n) { s().setValue("export/threads", n); }
+bool returnOnStop() { return s().value("play/return", true).toBool(); }
+void setReturnOnStop(bool on) { s().setValue("play/return", on); }
+int toolPlace() { return std::clamp(s().value("tools/place", 0).toInt(), 0, 3); }
+void setToolPlace(int place) { s().setValue("tools/place", place); }
+bool toolsUpright() { return s().value("tools/upright", true).toBool(); }
+void setToolsUpright(bool on) { s().setValue("tools/upright", on); }
+QPoint toolsAt() { return s().value("tools/at").toPoint(); }
+void setToolsAt(const QPoint& at) { s().setValue("tools/at", at); }
+bool exportFine() { return s().value("export/fine", false).toBool(); }
+void setExportFine(bool on) { s().setValue("export/fine", on); }
 
 } // namespace AppSettings

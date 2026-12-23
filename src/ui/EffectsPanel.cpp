@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 #include "EffectsPanel.h"
 
+#include "AutomationBar.h"
+#include "Decks.h"
+
+#include "Presets.h"
+
 #include "../app/Icons.h"
 #include "../app/Theme.h"
 #include "../dsp/Chain.h"
+#include "../dsp/Spectrum.h"
 
 #include <QButtonGroup>
 #include <QCheckBox>
-#include <QDesktopServices>
-#include <QDialog>
-#include <QDialogButtonBox>
-#include <QDir>
-#include <QFile>
-#include <QFileDialog>
-#include <QFileInfo>
-#include <QFormLayout>
-#include <QInputDialog>
-#include <QJsonDocument>
 #include <QJsonObject>
 #include <QMenu>
-#include <QMessageBox>
-#include <QSaveFile>
-#include <QStandardPaths>
-#include <QUrl>
 #include <QComboBox>
+#include <QElapsedTimer>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -38,6 +31,7 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <cmath>
 
 namespace tc {
@@ -52,9 +46,19 @@ public:
         setMouseTracking(true);
         connect(project, &Project::changed, this, qOverload<>(&QWidget::update));
         connect(Theme::Notifier::instance(), &Theme::Notifier::changed, this, qOverload<>(&QWidget::update));
-        setToolTip(tr("Drag a point to change the frequency and gain; use the wheel over a point to change its width (Q)."));
+        setToolTip(tr("Drag a point to change the frequency and gain; use the wheel over a point to change its width (Q).") + QLatin1Char('\n')
+                   + tr("While playing, the levels by frequency after this EQ are shown behind it: L in blue, R in orange (scale on the right, dBFS)."));
+        m_clock.start();
     }
+    void feed(const SpectrumTap* tap)
+    {
+        const double dt = double(m_clock.restart()) / 1000.0;
+        if (m_spectrum.update(tap, m_project->rate(), dt))
+            update();
+    }
+    const Spectrum& spectrum() const { return m_spectrum; }
     std::function<void(int, const EqBand&)> onBand;
+    std::function<void(int)> onPick; // a point was clicked
 
 protected:
     double fMax() const { return std::min(20000.0, m_project->rate() * 0.49); }
@@ -78,7 +82,7 @@ protected:
         const QRect r = plot();
         return std::clamp((r.center().y() - y) / (r.height() / 2.0) * 18.0, -18.0, 18.0);
     }
-    QRect plot() const { return rect().adjusted(30, 6, -6, -18); }
+    QRect plot() const { return rect().adjusted(30, 6, -26, -18); }
     QPointF pointOf(const EqBand& b) const
     {
         const bool pass = b.type == EqType::HighPass || b.type == EqType::LowPass;
@@ -86,11 +90,67 @@ protected:
     }
     int bandAt(const QPoint& pos) const
     {
-        const auto& eq = m_project->params().eq;
+        const auto eq = m_project->fxShown().eq;
         for (int i = 0; i < kEqBands; ++i)
             if (QLineF(pointOf(eq[size_t(i)]), pos).length() < 9)
                 return i;
         return -1;
+    }
+    static constexpr double kLowDb = -90; // the bottom of the scale of the levels
+    static QColor sideColor(int channel)
+    {
+        const bool dark = Theme::isDark();
+        return channel == 0 ? (dark ? QColor(0x4D, 0xA3, 0xFF) : QColor(0x1F, 0x6F, 0xD6)) : (dark ? QColor(0xFF, 0x8A, 0x4C) : QColor(0xD9, 0x5B, 0x14));
+    }
+    void drawSpectrum(QPainter& p, const QRect& r)
+    {
+        const bool mono = m_spectrum.channels() == 1;
+        p.save();
+        p.setRenderHint(QPainter::Antialiasing);
+        if (!m_spectrum.empty()) {
+            p.setClipRect(r);
+            for (int pass = 0; pass < 2; ++pass) // both areas, then both lines
+                for (int ch = 0; ch < (mono ? 1 : 2); ++ch) {
+                    const auto& v = m_spectrum.level(ch);
+                    QPolygonF line;
+                    for (int i = 0; i < Spectrum::kPoints; ++i)
+                        line << QPointF(r.left() + double(r.width()) * i / (Spectrum::kPoints - 1),
+                                        r.top() + std::clamp(double(v[size_t(i)]) / kLowDb, 0.0, 1.05) * r.height());
+                    QColor col = sideColor(ch);
+                    if (pass == 0) {
+                        col.setAlpha(46);
+                        line << QPointF(r.right() + 1, r.bottom() + 1) << QPointF(r.left(), r.bottom() + 1);
+                        p.setPen(Qt::NoPen);
+                        p.setBrush(col);
+                        p.drawPolygon(line);
+                    } else {
+                        col.setAlpha(225);
+                        p.setBrush(Qt::NoBrush);
+                        p.setPen(QPen(col, ch == 0 && !mono ? 2.4 : 1.2)); // where both are the same, both are seen
+                        p.drawPolyline(line);
+                    }
+                }
+            p.setClipping(false);
+        }
+        // Its scale, and which is which
+        p.setPen(Theme::colors().faint);
+        for (int db : {0, -20, -40, -60, -80})
+            p.drawText(QRect(r.right() + 3, int(r.top() + db / kLowDb * r.height()) - (db ? 7 : 5), 23, 14), Qt::AlignLeft | Qt::AlignVCenter, QString::number(db));
+        QFont f = p.font();
+        f.setPointSizeF(9);
+        f.setBold(true);
+        p.setFont(f);
+        int x = r.right() - 8;
+        for (int ch = mono ? 0 : 1; ch >= 0; --ch) {
+            const QString text = mono ? QStringLiteral("1CH") : ch == 0 ? QStringLiteral("L") : QStringLiteral("R");
+            const int w = p.fontMetrics().horizontalAdvance(text);
+            x -= w;
+            p.setPen(sideColor(ch));
+            p.drawText(QRect(x, r.top() + 4, w + 2, 16), Qt::AlignLeft | Qt::AlignVCenter, text);
+            p.fillRect(QRect(x - 14, r.top() + 7, 10, 10), sideColor(ch));
+            x -= 24;
+        }
+        p.restore();
     }
     void paintEvent(QPaintEvent*) override
     {
@@ -117,7 +177,8 @@ protected:
             p.setPen(c.faint);
             p.drawText(QRect(0, y - 7, 26, 14), Qt::AlignRight | Qt::AlignVCenter, QString::number(db));
         }
-        const ChainParams& prm = m_project->params();
+        drawSpectrum(p, r);
+        const ChainParams prm = m_project->fxShown();
         p.setRenderHint(QPainter::Antialiasing);
         QPainterPath path;
         for (int x = r.left(); x <= r.right(); ++x) {
@@ -140,7 +201,12 @@ protected:
             p.drawText(QRectF(pt.x() - 6, pt.y() - 6, 12, 12), Qt::AlignCenter, QString::number(i + 1));
         }
     }
-    void mousePressEvent(QMouseEvent* e) override { m_drag = bandAt(e->pos()); }
+    void mousePressEvent(QMouseEvent* e) override
+    {
+        m_drag = bandAt(e->pos());
+        if (m_drag >= 0 && onPick)
+            onPick(m_drag);
+    }
     void mouseMoveEvent(QMouseEvent* e) override
     {
         if (m_drag < 0) {
@@ -151,7 +217,7 @@ protected:
             }
             return;
         }
-        EqBand b = m_project->params().eq[size_t(m_drag)];
+        EqBand b = m_project->fxShown().eq[size_t(m_drag)];
         b.on = true;
         b.freq = std::clamp(fOfX(e->pos().x()), 20.0, fMax());
         if (b.type != EqType::HighPass && b.type != EqType::LowPass)
@@ -164,7 +230,7 @@ protected:
         const int i = bandAt(e->position().toPoint());
         if (i < 0)
             return;
-        EqBand b = m_project->params().eq[size_t(i)];
+        EqBand b = m_project->fxShown().eq[size_t(i)];
         if (b.type == EqType::HighPass || b.type == EqType::LowPass)
             return;
         b.q = std::clamp(b.q * (e->angleDelta().y() > 0 ? 1.15 : 1 / 1.15), 0.1, 18.0);
@@ -175,6 +241,8 @@ protected:
 private:
     Project* m_project;
     int m_drag = -1, m_hover = -1;
+    Spectrum m_spectrum;
+    QElapsedTimer m_clock;
 };
 
 // ---------------------------------------------------------------- compressor graph
@@ -204,7 +272,7 @@ protected:
         }
         p.setPen(QPen(c.faint, 1, Qt::DashLine));
         p.drawLine(QPointF(px(-60), py(-60)), QPointF(px(0), py(0)));
-        const ChainParams& prm = m_project->params();
+        const ChainParams prm = m_project->fxShown();
         const double makeup = prm.compAutoMakeup ? compAutoMakeupDb(prm) : prm.compMakeupDb;
         p.setRenderHint(QPainter::Antialiasing);
         QPainterPath path;
@@ -277,90 +345,47 @@ EffectsPanel::EffectsPanel(Project* project, QWidget* parent) : QWidget(parent),
     for (int i = 0; i < m_tabs->count(); ++i)
         m_tabs->setTabToolTip(i, QStringLiteral("Alt+%1").arg(i + 1));
     m_tabs->setCornerWidget(buildPresetBar(), Qt::TopRightCorner);
-    lay->addWidget(m_tabs);
+    lay->setSpacing(0);
+    m_target = new FxTargetBar(project, this);
+    connect(m_target, &FxTargetBar::message, this, &EffectsPanel::message);
+    lay->addWidget(m_target);
+    lay->addWidget(m_tabs, 1);
     connect(project, &Project::changed, this, &EffectsPanel::refresh);
+    connect(project, &Project::fxPlaceChanged, this, [this]() {
+        refresh();
+        for (QWidget* w : m_tabs->findChildren<QWidget*>())
+            w->update();
+    });
     refresh();
+}
+
+void EffectsPanel::setBypassAction(QAction* a)
+{
+    m_bypass->setDefaultAction(a);
+    m_bypass->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_bypass->setToolTip(tr("Listen without any effect, to check what they do (%1). All settings are kept; press again to turn them back on. "
+                            "Export always uses the effects.").arg(a->shortcut().toString(QKeySequence::NativeText)));
+}
+
+int EffectsPanel::fullHeight() const
+{
+    int tallest = 0;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        const auto* scroll = qobject_cast<QScrollArea*>(m_tabs->widget(i));
+        QLayout* lay = scroll && scroll->widget() ? scroll->widget()->layout() : nullptr;
+        if (!lay)
+            continue;
+        const int h = lay->hasHeightForWidth() ? lay->totalHeightForWidth(std::max(m_tabs->width() - 4, lay->totalMinimumSize().width())) : 0;
+        tallest = std::max({tallest, h, lay->totalSizeHint().height()});
+    }
+    const QWidget* corner = m_tabs->cornerWidget(Qt::TopRightCorner);
+    const int bar = std::max(m_tabs->tabBar()->sizeHint().height(), corner ? corner->sizeHint().height() : 0);
+    return bar + tallest + 6 + (m_target->isHidden() ? 0 : m_target->sizeHint().height());
 }
 
 void EffectsPanel::showTab(int index) { m_tabs->setCurrentIndex(index); }
 
 // ---------------------------------------------------------------- presets
-
-namespace {
-
-const QString kPresetExt = QStringLiteral(".tcpreset");
-
-QString presetPath(const QString& name)
-{
-    return QDir(EffectsPanel::presetFolder()).filePath(name + kPresetExt);
-}
-
-bool validPresetName(const QString& name)
-{
-    static const QString bad = QStringLiteral("\\/:*?\"<>|");
-    if (name.trimmed().isEmpty() || name.size() > 80 || name.endsWith(QLatin1Char('.')))
-        return false;
-    for (QChar c : name)
-        if (bad.contains(c) || c.unicode() < 32)
-            return false;
-    return true;
-}
-
-bool writePreset(const QString& path, const QString& name, ChainParams p, bool withNoise, QString* error)
-{
-    if (!withNoise) {
-        p.nrProfile.clear();
-        p.nrFftSize = 0;
-    }
-    QJsonObject root;
-    root[u"app"] = QStringLiteral("Tapecut");
-    root[u"kind"] = QStringLiteral("effects preset");
-    root[u"version"] = 1;
-    root[u"name"] = name;
-    root[u"effects"] = chainParamsToJson(p);
-    QSaveFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) {
-        *error = f.errorString();
-        return false;
-    }
-    f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
-    if (!f.commit()) {
-        *error = f.errorString();
-        return false;
-    }
-    return true;
-}
-
-bool readPreset(const QString& path, ChainParams* p, QString* name)
-{
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly))
-        return false;
-    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
-    if (root.value(u"app").toString() != u"Tapecut" || !root.value(u"effects").isObject())
-        return false;
-    *p = chainParamsFromJson(root.value(u"effects").toObject());
-    if (name)
-        *name = root.value(u"name").toString(QFileInfo(path).completeBaseName());
-    return true;
-}
-
-} // namespace
-
-QString EffectsPanel::presetFolder()
-{
-    const QString dir = QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("presets"));
-    QDir().mkpath(dir);
-    return dir;
-}
-
-QStringList EffectsPanel::presetNames()
-{
-    QStringList names;
-    for (const QFileInfo& fi : QDir(presetFolder()).entryInfoList({QStringLiteral("*") + kPresetExt}, QDir::Files, QDir::Name | QDir::IgnoreCase))
-        names << fi.completeBaseName();
-    return names;
-}
 
 QWidget* EffectsPanel::buildPresetBar()
 {
@@ -368,191 +393,186 @@ QWidget* EffectsPanel::buildPresetBar()
     auto* l = new QHBoxLayout(w);
     l->setContentsMargins(4, 0, 2, 2);
     l->setSpacing(3);
-    l->addWidget(Theme::makeLabel(tr("Preset"), "muted", w));
-    m_preset = new QComboBox(w);
-    m_preset->setMinimumWidth(170);
-    m_preset->setToolTip(tr("Choose a preset to use its effect settings. The audio is not changed; "
-                            "the settings apply to the whole program and can be undone (Ctrl+Z)."));
-    l->addWidget(m_preset);
-    auto* save = new QToolButton(w);
-    save->setText(tr("Save…"));
-    save->setToolTip(tr("Keep the current effect settings as a preset"));
-    save->setFocusPolicy(Qt::NoFocus);
-    l->addWidget(save);
-    m_presetMore = new QToolButton(w);
-    m_presetMore->setText(QStringLiteral("…"));
-    m_presetMore->setToolTip(tr("Rename, delete, share presets"));
-    m_presetMore->setFocusPolicy(Qt::NoFocus);
-    l->addWidget(m_presetMore);
-    l->addWidget(new HelpButton(QStringLiteral("presets"), w));
-    rebuildPresetList();
-    connect(m_preset, &QComboBox::activated, this, [this](int i) {
-        if (i > 0)
-            loadPreset(m_preset->itemText(i));
-    });
-    connect(save, &QToolButton::clicked, this, &EffectsPanel::savePresetDialog);
-    connect(m_presetMore, &QToolButton::clicked, this, &EffectsPanel::presetMenu);
+    m_bypass = new QToolButton(w);
+    m_bypass->setProperty("kind", QStringLiteral("bypass"));
+    m_bypass->setFocusPolicy(Qt::NoFocus);
+    l->addWidget(m_bypass);
+    l->addSpacing(10);
+    m_presets = new PresetBar(effectPresets(), m_project, w);
+    m_presets->setListTip(tr("Choose a preset to use its effect settings. The audio is not changed; "
+                             "the settings apply to the whole program and can be undone (Ctrl+Z)."));
+    m_presets->setNote(tr("Everything on the effect tabs is kept: channels, noise reduction, gate, EQ, compressor, master gain and limiter."));
+    m_presets->setOption(tr("Include the learned noise (for recordings made in the same place with the same microphones)"),
+                         [this]() { return !m_project->fxParams().nrProfile.empty(); }, [](const QJsonObject& o) {
+                             ChainParams p = chainParamsFromJson(o);
+                             p.nrProfile.clear();
+                             p.nrFftSize = 0;
+                             return chainParamsToJson(p);
+                         });
+    m_presets->current = [this]() { return chainParamsToJson(m_project->fxParams()); };
+    m_presets->use = [this](const QString& name, const QJsonObject& o) { usePreset(name, chainParamsFromJson(o)); };
+    connect(m_presets, &PresetBar::message, this, &EffectsPanel::message);
+    l->addWidget(m_presets);
     return w;
 }
 
-void EffectsPanel::rebuildPresetList(const QString& select)
+void EffectsPanel::usePreset(const QString& name, ChainParams p)
 {
-    const QSignalBlocker block(m_preset);
-    m_preset->clear();
-    const QStringList names = presetNames();
-    m_preset->addItem(names.isEmpty() ? tr("(no presets yet)") : tr("Choose a preset…"));
-    m_preset->addItems(names);
-    const int i = m_preset->findText(select);
-    m_preset->setCurrentIndex(i > 0 ? i : 0);
-}
-
-bool EffectsPanel::loadPreset(const QString& name)
-{
-    ChainParams p;
-    if (!readPreset(presetPath(name), &p, nullptr)) {
-        QMessageBox::warning(this, tr("Preset"), tr("The preset “%1” could not be read.").arg(name));
-        rebuildPresetList();
-        return false;
-    }
     // A learned noise is used only when the preset has one for this sample rate; otherwise the
     // project keeps its own.
-    const ChainParams& cur = m_project->params();
+    const ChainParams& cur = m_project->fxParams();
     const int n = nrFftSizeFor(m_project->rate());
-    const bool presetNoise = p.nrFftSize == n && int(p.nrProfile.size()) == n / 2 + 1;
-    if (!presetNoise) {
+    if (p.nrFftSize != n || int(p.nrProfile.size()) != n / 2 + 1) {
         p.nrProfile = cur.nrProfile;
         p.nrFftSize = cur.nrFftSize;
     }
-    m_project->applyParams(tr("Preset “%1”").arg(name), p);
-    rebuildPresetList(name);
+    m_project->applyParamsAt(m_project->fxPlace(), tr("Preset “%1”").arg(name), p, -1, m_project->fxBlocks()); // automation stays
     QString note = tr("Preset “%1” is in use.").arg(name);
     if (p.nrOn && p.nrProfile.empty())
         note += QLatin1Char(' ') + tr("Noise reduction needs the noise of this recording: select a part with only noise and press “Learn from selection”.");
     emit message(note);
-    return true;
 }
 
-void EffectsPanel::savePresetDialog()
-{
-    QDialog d(this);
-    d.setWindowTitle(tr("Save preset"));
-    auto* form = new QFormLayout(&d);
-    auto* name = new QComboBox(&d);
-    name->setEditable(true);
-    name->addItems(presetNames());
-    name->setCurrentText(m_preset->currentIndex() > 0 ? m_preset->currentText() : QString());
-    name->setMinimumWidth(280);
-    form->addRow(tr("Name"), name);
-    const ChainParams& cur = m_project->params();
-    auto* noise = new QCheckBox(tr("Include the learned noise (for recordings made in the same place with the same microphones)"), &d);
-    noise->setEnabled(!cur.nrProfile.empty());
-    form->addRow(QString(), noise);
-    auto* note = Theme::makeLabel(tr("Everything on the effect tabs is kept: channels, noise reduction, gate, EQ, compressor, master gain and limiter."),
-                                  "muted", &d);
-    note->setWordWrap(true);
-    form->addRow(note);
-    auto* box = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, &d);
-    form->addRow(box);
-    connect(box, &QDialogButtonBox::accepted, &d, &QDialog::accept);
-    connect(box, &QDialogButtonBox::rejected, &d, &QDialog::reject);
-    for (;;) {
-        if (d.exec() != QDialog::Accepted)
-            return;
-        const QString n = name->currentText().trimmed();
-        if (!validPresetName(n)) {
-            QMessageBox::warning(this, tr("Save preset"), tr("Use a name without \\ / : * ? \" < > |."));
-            continue;
-        }
-        if (QFileInfo::exists(presetPath(n)) &&
-            QMessageBox::question(this, tr("Save preset"), tr("A preset “%1” is already there. Replace it?").arg(n)) != QMessageBox::Yes)
-            continue;
-        QString err;
-        if (!writePreset(presetPath(n), n, cur, noise->isChecked(), &err)) {
-            QMessageBox::warning(this, tr("Save preset"), tr("The preset could not be saved: %1").arg(err));
-            return;
-        }
-        rebuildPresetList(n);
-        emit message(tr("Saved the preset “%1”.").arg(n));
-        return;
-    }
-}
-
-void EffectsPanel::presetMenu()
-{
-    QMenu menu(this);
-    const QString current = m_preset->currentIndex() > 0 ? m_preset->currentText() : QString();
-    const bool has = !current.isEmpty();
-    QAction* ren = menu.addAction(has ? tr("Rename “%1”…").arg(current) : tr("Rename the preset…"));
-    QAction* del = menu.addAction(has ? tr("Delete “%1”…").arg(current) : tr("Delete the preset…"));
-    QAction* exp = menu.addAction(has ? tr("Save “%1” as a file…").arg(current) : tr("Save the preset as a file…"));
-    for (QAction* a : {ren, del, exp})
-        a->setEnabled(has);
-    menu.addSeparator();
-    QAction* imp = menu.addAction(tr("Add a preset from a file…"));
-    QAction* folder = menu.addAction(tr("Open the presets folder"));
-    QAction* chosen = menu.exec(m_presetMore->mapToGlobal(QPoint(0, m_presetMore->height())));
-    if (!chosen)
-        return;
-    const QString filter = tr("Tapecut presets (*%1)").arg(kPresetExt);
-    if (chosen == ren) {
-        bool ok = false;
-        const QString n = QInputDialog::getText(this, tr("Rename preset"), tr("New name:"), QLineEdit::Normal, current, &ok).trimmed();
-        if (!ok || n == current)
-            return;
-        if (!validPresetName(n) || QFileInfo::exists(presetPath(n))) {
-            QMessageBox::warning(this, tr("Rename preset"), tr("This name cannot be used, or a preset with this name is already there."));
-            return;
-        }
-        ChainParams p;
-        QString err;
-        if (readPreset(presetPath(current), &p, nullptr) && writePreset(presetPath(n), n, p, !p.nrProfile.empty(), &err))
-            QFile::remove(presetPath(current));
-        rebuildPresetList(n);
-    } else if (chosen == del) {
-        if (QMessageBox::question(this, tr("Delete preset"), tr("Delete the preset “%1”?").arg(current)) == QMessageBox::Yes)
-            QFile::remove(presetPath(current));
-        rebuildPresetList();
-    } else if (chosen == exp) {
-        const QString to = QFileDialog::getSaveFileName(this, tr("Save preset as a file"),
-                                                        QDir(QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation)).filePath(current + kPresetExt),
-                                                        filter);
-        if (to.isEmpty())
-            return;
-        QFile::remove(to);
-        if (!QFile::copy(presetPath(current), to))
-            QMessageBox::warning(this, tr("Preset"), tr("The file could not be written."));
-    } else if (chosen == imp) {
-        const QString from = QFileDialog::getOpenFileName(this, tr("Add a preset from a file"), QString(), filter);
-        if (from.isEmpty())
-            return;
-        ChainParams p;
-        QString n;
-        if (!readPreset(from, &p, &n)) {
-            QMessageBox::warning(this, tr("Preset"), tr("This is not a Tapecut preset."));
-            return;
-        }
-        if (!validPresetName(n))
-            n = QFileInfo(from).completeBaseName();
-        if (QFileInfo::exists(presetPath(n)) &&
-            QMessageBox::question(this, tr("Preset"), tr("A preset “%1” is already there. Replace it?").arg(n)) != QMessageBox::Yes)
-            return;
-        QString err;
-        if (!writePreset(presetPath(n), n, p, !p.nrProfile.empty(), &err))
-            QMessageBox::warning(this, tr("Preset"), tr("The preset could not be saved: %1").arg(err));
-        rebuildPresetList(n);
-    } else if (chosen == folder) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(presetFolder()));
-    }
-}
 int EffectsPanel::tabCount() const { return m_tabs->count(); }
 
 void EffectsPanel::change(const QString& text, int key, const std::function<void(ChainParams&)>& edit)
 {
     if (m_refreshing)
         return;
-    ChainParams p = m_project->params();
+    ChainParams p = m_project->fxShown();
+    const ChainParams before = p;
     edit(p);
-    m_project->applyParams(text, p, key);
+    std::vector<int> moved;
+    for (int i = 0; i < int(autoParams().size()); ++i)
+        if (autoParams()[size_t(i)].get(p) != autoParams()[size_t(i)].get(before))
+            moved.push_back(i);
+    m_project->applyFx(text, p, key);
+    if (m_project->fxMoving())
+        refresh(); // what automation moves goes back to where it is
+    if (m_picking && std::find(moved.begin(), moved.end(), m_picked) != moved.end())
+        return; // it is chosen already
+    if (!moved.empty() && moved.size() <= 2) // the EQ knobs switch their band on too
+        emit touched(moved.back());
+}
+
+void EffectsPanel::followTime()
+{
+    if (!m_project->fxAutomated())
+        return;
+    const ChainParams p = m_project->fxShown();
+    std::vector<double> now;
+    for (const AutoParam& a : autoParams())
+        now.push_back(a.get(p));
+    if (now == m_lastShown)
+        return;
+    m_lastShown = std::move(now);
+    refresh();
+    m_eqGraph->update();
+    m_compGraph->update();
+}
+
+int EffectsPanel::linked(int param) const
+{
+    return linkedParam(param, m_project->fxParams());
+}
+
+bool EffectsPanel::automated(int param) const
+{
+    const AutoLane* l = m_project->lane(m_project->fxPlace(), linked(param));
+    return l && l->on;
+}
+
+// ---------------------------------------------------------------- choosing what is automated
+
+namespace {
+class PickFrame : public QWidget { // lies over a knob or switch
+public:
+    explicit PickFrame(QWidget* parent) : QWidget(parent)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        hide();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QColor fill = autoColor();
+        p.setPen(QPen(fill, 2));
+        fill.setAlpha(26);
+        p.setBrush(fill);
+        p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 5, 5);
+    }
+};
+} // namespace
+
+void EffectsPanel::pickable(QWidget* w, int param)
+{
+    m_picks.push_back({w, param});
+    w->installEventFilter(this);
+}
+
+QWidget* EffectsPanel::paramWidget(int param) const
+{
+    for (const Pick& p : m_picks)
+        if (p.param == param)
+            return p.w;
+    return nullptr;
+}
+
+void EffectsPanel::setPicking(bool on, int param)
+{
+    m_picking = on;
+    m_picked = param;
+    placeFrames();
+}
+
+void EffectsPanel::showParam(int param)
+{
+    if (const QWidget* w = paramWidget(param))
+        for (int i = 0; i < m_tabs->count(); ++i)
+            if (m_tabs->widget(i)->isAncestorOf(w))
+                m_tabs->setCurrentIndex(i);
+}
+
+void EffectsPanel::placeFrames()
+{
+    size_t n = 0;
+    if (m_picking)
+        for (const Pick& p : m_picks)
+            if (linked(p.param) == m_picked && !p.w->isHidden() && n < 2) {
+                QWidget*& f = m_frames[n++];
+                if (!f)
+                    f = new PickFrame(p.w->parentWidget());
+                if (f->parentWidget() != p.w->parentWidget())
+                    f->setParent(p.w->parentWidget());
+                f->setGeometry(p.w->geometry().adjusted(-3, -3, 3, 3));
+                f->show();
+                f->raise();
+            }
+    for (; n < 2; ++n)
+        if (m_frames[n])
+            m_frames[n]->hide();
+}
+
+bool EffectsPanel::eventFilter(QObject* o, QEvent* e)
+{
+    const QEvent::Type t = e->type();
+    if (m_picking && (t == QEvent::Move || t == QEvent::Resize || t == QEvent::ShowToParent || t == QEvent::HideToParent))
+        placeFrames();
+    if (m_picking && t == QEvent::MouseButtonPress && static_cast<QMouseEvent*>(e)->button() == Qt::LeftButton)
+        for (const Pick& p : m_picks)
+            if (p.w == o && linked(p.param) != m_picked) {
+                emit touched(linked(p.param));
+                if (!autoParams()[size_t(p.param)].isSwitch) {
+                    emit message(tr("Its line is shown over the waveform. Click the line to add a point, then drag the point."));
+                    break;
+                }
+                emit message(tr("The line of this switch is shown over the waveform. Click the switch once more to turn it on or off."));
+                return true;
+            }
+    return QWidget::eventFilter(o, e);
 }
 
 Knob* EffectsPanel::knob(QWidget* parent, const QString& label, double min, double max, double def, Knob::Scale scale, int decimals,
@@ -563,7 +583,12 @@ Knob* EffectsPanel::knob(QWidget* parent, const QString& label, double min, doub
     connect(k, &Knob::changed, this, [this, undoText, key, member](double v) {
         change(undoText, key, [member, v](ChainParams& p) { p.*member = v; });
     });
-    m_refreshers.push_back([this, k, member]() { k->setValue(m_project->params().*member); });
+    m_refreshers.push_back([this, k, member]() {
+        k->setValue(m_project->fxShown().*member);
+        k->setAutomated(automated(autoParam(member)));
+    });
+    if (autoParam(member) >= 0)
+        pickable(k, autoParam(member));
     return k;
 }
 
@@ -573,7 +598,9 @@ PowerSwitch* EffectsPanel::power(QWidget* parent, const QString& text, const QSt
     connect(b, &PowerSwitch::toggled, this, [this, undoText, member](bool v) {
         change(undoText, -1, [member, v](ChainParams& p) { p.*member = v; });
     });
-    m_refreshers.push_back([this, b, member]() { b->setChecked(m_project->params().*member); });
+    m_refreshers.push_back([this, b, member]() { b->setChecked(m_project->fxShown().*member); });
+    if (autoParam(member) >= 0)
+        pickable(b, autoParam(member));
     return b;
 }
 
@@ -582,7 +609,7 @@ void EffectsPanel::refresh()
     m_refreshing = true;
     for (auto& f : m_refreshers)
         f();
-    const ChainParams& p = m_project->params();
+    const ChainParams p = m_project->fxShown();
     const bool mono = p.outChannels == 1;
     m_stereo->setChecked(!mono);
     m_mono->setChecked(mono);
@@ -600,12 +627,14 @@ void EffectsPanel::refresh()
     Theme::setStyleProperty(m_nrState, "role", learned ? QStringLiteral("muted") : QStringLiteral("warn"));
     m_nrOn->setEnabled(learned);
     m_refreshing = false;
+    if (m_picking)
+        placeFrames(); // linked or not
 }
 
 
 void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, bool playing, float deEssDb, bool ditherSilent)
 {
-    const ChainParams& p = m_project->params();
+    const ChainParams p = m_project->fxShown();
     const bool gate = playing && p.gateOn;
     m_gateOpen->setLit(gate && gateDb < 1.0f);
     m_gateClosed->setLit(gate && gateDb >= 1.0f);
@@ -614,6 +643,17 @@ void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, boo
     m_limGr->setValue(playing && p.limOn ? limDb : 0.0);
     m_deGr->setReduction(playing && p.deOn ? deEssDb : 0.0);
     m_drLamp->setLit(playing && p.drOn && ditherSilent);
+}
+
+void EffectsPanel::showSpectrum(const SpectrumTap* tap)
+{
+    m_eqGraph->feed(m_eqGraph->isVisible() ? tap : nullptr);
+}
+
+float EffectsPanel::spectrumTop(int channel) const
+{
+    const auto& v = m_eqGraph->spectrum().level(channel);
+    return *std::max_element(v.begin(), v.end());
 }
 
 QWidget* EffectsPanel::buildChannels()
@@ -667,35 +707,65 @@ QWidget* EffectsPanel::buildChannels()
     grid->setColumnStretch(1, 1);
     plate->body()->addWidget(box, 1);
 
-    // Level of each channel, to even out L and R
+    // The way of the sound: trim, pan, volume. The trim evens out L and R.
     plate->body()->addWidget(plateDivider(plate));
-    auto* trimL = knob(plate, tr("L level"), -12, 12, 0, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("Level of L"), 160, &ChainParams::trimLDb);
-    auto* trimR = knob(plate, tr("R level"), -12, 12, 0, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("Level of R"), 161, &ChainParams::trimRDb);
+    auto* trimL = knob(plate, tr("L trim"), -12, 12, 0, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("Trim of L"), 180, &ChainParams::trimLDb);
+    auto* trimR = knob(plate, tr("R trim"), -12, 12, 0, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("Trim of R"), 181, &ChainParams::trimRDb);
     for (Knob* k : {trimL, trimR}) {
         k->setBipolar(true);
-        k->setToolTip(tr("Raises or lowers this channel alone, to even out L and R (Shift: fine, double-click: 0 dB)"));
+        k->setToolTip(tr("Raises or lowers this channel. Linked, L and R move together; press the link button to even them out one by one (Shift: fine, double-click: 0 dB)"));
     }
-    // Pan of each, under its level: not linked
-    auto* panL = knob(plate, tr("L pan"), -100, 100, -100, Knob::Scale::Linear, 0, QString(), tr("Pan of L"), 162, &ChainParams::panL);
-    auto* panR = knob(plate, tr("R pan"), -100, 100, 100, Knob::Scale::Linear, 0, QString(), tr("Pan of R"), 163, &ChainParams::panR);
+    // Pan of each, under its trim
+    auto* panL = knob(plate, tr("L pan"), -100, 100, -100, Knob::Scale::Linear, 0, QString(), tr("Pan of L"), 182, &ChainParams::panL);
+    auto* panR = knob(plate, tr("R pan"), -100, 100, 100, Knob::Scale::Linear, 0, QString(), tr("Pan of R"), 183, &ChainParams::panR);
     for (Knob* k : {panL, panR}) {
         k->setBipolar(true);
         k->setFormat([](double v) {
             const int n = int(std::lround(v));
             return n == 0 ? QStringLiteral("C") : n < 0 ? QStringLiteral("L%1").arg(-n) : QStringLiteral("R%1").arg(n);
         });
-        k->setToolTip(tr("Where this channel is heard, on its own: L100 left, C centre, R100 right. "
+        k->setToolTip(tr("Where this channel is heard: L100 left, C centre, R100 right. "
                          "Double-click: back to its own side. Right-click: type −100 to 100. In 1CH both are in the centre."));
+    }
+    // Volume: faders on the scale of the level meter
+    auto* volL = knob(plate, tr("L volume"), kMeterFloorDb, kVolumeTopDb, 0, Knob::Scale::Meter, 1, QStringLiteral("dB"), tr("Volume of L"), 184, &ChainParams::volLDb);
+    auto* volR = knob(plate, tr("R volume"), kMeterFloorDb, kVolumeTopDb, 0, Knob::Scale::Meter, 1, QStringLiteral("dB"), tr("Volume of R"), 185, &ChainParams::volRDb);
+    for (Knob* k : {volL, volR}) {
+        k->setFader(true);
+        k->setToolTip(tr("Volume after the trim and the pan, on the scale of the level meter: up to +12 dB, silence (−∞) at the bottom. "
+                         "Of the deck, the block or the master chosen above the effects. (Shift: fine, double-click: 0 dB, right-click: type a value)"));
     }
     auto* levels = new QGridLayout;
     levels->setSpacing(4);
     levels->addWidget(trimL, 0, 0);
-    levels->addWidget(trimR, 0, 1);
+    levels->addWidget(trimR, 0, 2);
     levels->addWidget(panL, 1, 0);
-    levels->addWidget(panR, 1, 1);
+    levels->addWidget(panR, 1, 2);
+    levels->setColumnMinimumWidth(3, 14);
+    levels->addWidget(volL, 0, 4, 2, 1);
+    levels->addWidget(volR, 0, 6, 2, 1);
+    for (int pair : {kLinkTrim, kLinkPan, kLinkVolume}) {
+        const bool pan = pair == kLinkPan;
+        auto* link = new QToolButton(plate);
+        link->setObjectName(pan ? QStringLiteral("linkPan") : pair == kLinkTrim ? QStringLiteral("linkLevel") : QStringLiteral("linkVolume"));
+        link->setCheckable(true);
+        link->setIcon(Icons::make(QStringLiteral("link")));
+        link->setToolTip(pan ? tr("Linked: L and R move together, mirrored (L50 and R50). Automation has one line for both.")
+                             : tr("Linked: L and R move together. Automation has one line for both."));
+        if (pair == kLinkVolume)
+            levels->addWidget(link, 0, 5, 2, 1, Qt::AlignCenter);
+        else
+            levels->addWidget(link, pan ? 1 : 0, 1, Qt::AlignCenter);
+        connect(link, &QToolButton::clicked, this, [this, pair](bool on) { m_project->setLinked(pair, on); });
+        m_refreshers.push_back([this, link, pan, pair]() {
+            const ChainParams& p = m_project->fxParams();
+            link->setChecked(p.*kLinkedPairs[pair].on);
+            link->setEnabled(!pan || p.outChannels == 2);
+        });
+    }
     plate->body()->addLayout(levels);
     m_refreshers.push_back([this, panL, panR]() { // the 2CH settings are kept and come back with 2CH
-        const bool stereo = m_project->params().outChannels == 2;
+        const bool stereo = m_project->fxParams().outChannels == 2;
         for (Knob* k : {panL, panR}) {
             k->setEnabled(stereo);
             if (!stereo)
@@ -718,6 +788,8 @@ QWidget* EffectsPanel::buildChannels()
         change(tr("1CH: how"), -1, [i](ChainParams& p) { p.monoMode = MonoMode(i); });
     });
     connect(m_invL, &QToolButton::toggled, this, [this](bool on) { change(tr("Polarity L"), -1, [on](ChainParams& p) { p.invertL = on; }); });
+    pickable(m_invL, autoParam(&ChainParams::invertL));
+    pickable(m_invR, autoParam(&ChainParams::invertR));
     connect(m_invR, &QToolButton::toggled, this, [this](bool on) { change(tr("Polarity R"), -1, [on](ChainParams& p) { p.invertR = on; }); });
     connect(m_invM, &QToolButton::toggled, this, [this](bool on) { change(tr("Polarity 1CH"), -1, [on](ChainParams& p) { p.invertMono = on; }); });
     return pg;
@@ -857,6 +929,10 @@ QWidget* EffectsPanel::buildEq()
         col->addWidget(slope, 0, Qt::AlignHCenter);
         col->addStretch();
         b->addLayout(col);
+        pickable(bon, autoParam(band, &EqBand::on));
+        pickable(freq, autoParam(band, &EqBand::freq));
+        pickable(gain, autoParam(band, &EqBand::gainDb));
+        pickable(q, autoParam(band, &EqBand::q));
         const auto edit = [this, band](const std::function<void(EqBand&)>& f) {
             change(tr("EQ band %1").arg(band + 1), 300 + band, [band, f](ChainParams& p) { f(p.eq[size_t(band)]); });
         };
@@ -867,7 +943,10 @@ QWidget* EffectsPanel::buildEq()
         connect(q, &Knob::changed, this, [edit](double v) { edit([v](EqBand& e) { e.q = v; e.on = true; }); });
         connect(slope, &Knob::changed, this, [edit](double v) { edit([v](EqBand& e) { e.slope = int(v); e.on = true; }); });
         m_refreshers.push_back([this, band, bon, type, freq, gain, q, slope]() {
-            const EqBand& e = m_project->params().eq[size_t(band)];
+            const EqBand e = m_project->fxShown().eq[size_t(band)];
+            freq->setAutomated(automated(autoParam(band, &EqBand::freq)));
+            gain->setAutomated(automated(autoParam(band, &EqBand::gainDb)));
+            q->setAutomated(automated(autoParam(band, &EqBand::q)));
             bon->setChecked(e.on);
             type->setCurrentIndex(int(e.type));
             freq->setValue(e.freq);
@@ -886,6 +965,13 @@ QWidget* EffectsPanel::buildEq()
             p.eq[size_t(band)] = eb;
             p.eqOn = true;
         });
+    };
+    m_eqGraph->onPick = [this](int band) {
+        const EqBand& e = m_project->fxParams().eq[size_t(band)];
+        const bool pass = e.type == EqType::HighPass || e.type == EqType::LowPass;
+        const int freq = autoParam(band, &EqBand::freq), gain = autoParam(band, &EqBand::gainDb);
+        if (m_picking && m_picked != freq && m_picked != gain)
+            emit touched(pass ? freq : gain);
     };
     connect(reset, &QPushButton::clicked, this, [this]() { change(tr("EQ reset"), -1, [](ChainParams& p) { p.eq = ChainParams::defaultEq(); }); });
     return pg;
@@ -935,7 +1021,7 @@ QWidget* EffectsPanel::buildComp()
     b->addWidget(m_compGraph, 0, Qt::AlignVCenter);
     lay->addWidget(plate);
     lay->addStretch();
-    m_refreshers.push_back([this, makeup]() { makeup->setEnabled(!m_project->params().compAutoMakeup); });
+    m_refreshers.push_back([this, makeup]() { makeup->setEnabled(!m_project->fxParams().compAutoMakeup); });
     return pg;
 }
 

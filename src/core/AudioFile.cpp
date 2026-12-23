@@ -484,8 +484,9 @@ std::unique_ptr<AudioReader> openAudio(const QString& path, QString* error)
 
 // ---------------------------------------------------------------- quantizer
 
-SampleQuantizer::SampleQuantizer(SampleFormat f, bool dither, uint32_t seed, bool keepSilence)
-    : m_format(f), m_dither(dither && (f == SampleFormat::Int16 || f == SampleFormat::Int24)), m_keepSilence(keepSilence), m_state(seed ? seed : 1u)
+SampleQuantizer::SampleQuantizer(SampleFormat f, bool dither, uint32_t seed, bool keepSilence, int shapedChannels)
+    : m_format(f), m_dither(dither && (f == SampleFormat::Int16 || f == SampleFormat::Int24)), m_keepSilence(keepSilence), m_state(seed ? seed : 1u),
+      m_shaped(m_dither && f == SampleFormat::Int16 ? shapedChannels : 0), m_err(size_t(m_shaped) * 5, 0.0)
 {
     switch (f) {
     case SampleFormat::Int16: m_scale = 32768.0; m_min = -32768; m_max = 32767; break;
@@ -503,6 +504,20 @@ int SampleQuantizer::bytesPerSample() const
 int32_t SampleQuantizer::quantize(float x)
 {
     double v = double(x) * m_scale;
+    double* err = nullptr;
+    if (m_shaped > 0) {
+        err = &m_err[size_t(m_channel) * 5];
+        m_channel = (m_channel + 1) % m_shaped;
+        if (m_keepSilence && x == 0.0f) {
+            std::fill_n(err, 5, 0.0);
+        } else {
+            // Lipshitz, Vanderkooy, Wannamaker: "Minimally audible noise shaping" (1991), five taps
+            static constexpr double kShape[5] = {2.033, -2.165, 1.959, -1.590, 0.6149};
+            for (int i = 0; i < 5; ++i)
+                v -= kShape[i] * err[i];
+        }
+    }
+    const double wanted = v;
     if (m_dither && !(m_keepSilence && x == 0.0f)) {
         // TPDF: the sum of two uniform values, +-1 LSB peak.
         auto next = [this]() {
@@ -514,6 +529,10 @@ int32_t SampleQuantizer::quantize(float x)
         v += next() - next();
     }
     v = std::nearbyint(v);
+    if (err && !(m_keepSilence && x == 0.0f)) {
+        std::copy_backward(err, err + 4, err + 5);
+        err[0] = std::clamp(v - wanted, -4.0, 4.0);
+    }
     if (v < double(m_min))
         return m_min;
     if (v > double(m_max))
@@ -597,9 +616,12 @@ protected:
     QFile m_file;
 };
 
+// The curve is made for 44.1 and 48 kHz
+static int shapedFor(const WriteFormat& f) { return f.fine && f.sampleRate <= 48000 ? f.channels : 0; }
+
 class WavWriter : public FileWriterBase {
 public:
-    WavWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither, 0x5EED1234u, f.keepSilence) {}
+    WavWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither, 0x5EED1234u, f.keepSilence, shapedFor(f)) {}
     bool open(const QString& path)
     {
         if (!openFile(path))
@@ -695,7 +717,7 @@ private:
 
 class AiffWriter : public FileWriterBase {
 public:
-    AiffWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither, 0x5EED1234u, f.keepSilence) {}
+    AiffWriter(const WriteFormat& f) : m_format(f), m_quant(f.sampleFormat, f.dither, 0x5EED1234u, f.keepSilence, shapedFor(f)) {}
     bool open(const QString& path)
     {
         if (!openFile(path))
@@ -797,7 +819,7 @@ public:
         lame_set_out_samplerate(m_lame, m_format.sampleRate);
         lame_set_num_channels(m_lame, m_format.channels);
         lame_set_mode(m_lame, m_format.channels == 1 ? MONO : JOINT_STEREO);
-        lame_set_quality(m_lame, 2);
+        lame_set_quality(m_lame, m_format.fine ? 0 : 2);
         lame_set_bWriteVbrTag(m_lame, 1);
         if (m_format.mp3Vbr) {
             lame_set_VBR(m_lame, vbr_default);
