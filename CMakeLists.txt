@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Tapecut VERSION 1.2.0 LANGUAGES C CXX)
+project(Tapecut VERSION 1.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,7 @@ add_library(tapecut_core STATIC
     src/core/AudioFile.cpp src/core/AudioFile.h
     src/core/Resampler.cpp src/core/Resampler.h
     src/core/Source.cpp src/core/Source.h
+    src/core/Repair.cpp src/core/Repair.h
     src/core/Timeline.cpp src/core/Timeline.h
     src/core/Project.cpp src/core/Project.h
     src/core/Exporter.cpp src/core/Exporter.h
@@ -29,6 +30,7 @@ add_library(tapecut_core STATIC
     src/dsp/Fft.cpp src/dsp/Fft.h
     src/dsp/Chain.cpp src/dsp/Chain.h
     src/dsp/Analysis.cpp src/dsp/Analysis.h
+    src/dsp/Declick.cpp src/dsp/Declick.h
     src/audio/Player.cpp src/audio/Player.h
 )
 target_include_directories(tapecut_core PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")

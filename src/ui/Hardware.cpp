@@ -797,6 +797,7 @@ QString helpTitle(const QString& topic)
     static const std::map<QString, const char*> titles = {
         {QStringLiteral("meters"), QT_TRANSLATE_NOOP("tc::Help", "Level meters")},
         {QStringLiteral("editing"), QT_TRANSLATE_NOOP("tc::Help", "Editing the waveform")},
+        {QStringLiteral("declick"), QT_TRANSLATE_NOOP("tc::Help", "Removing clicks")},
         {QStringLiteral("join"), QT_TRANSLATE_NOOP("tc::Help", "Joins at cuts")},
         {QStringLiteral("markers"), QT_TRANSLATE_NOOP("tc::Help", "Markers")},
         {QStringLiteral("media"), QT_TRANSLATE_NOOP("tc::Help", "Media explorer")},

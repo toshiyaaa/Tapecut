@@ -9,7 +9,7 @@ namespace tc {
 namespace {
 
 // Min / max of source channel c over source frames [s0, s1).
-void sourceRange(const Source& s, int64_t s0, int64_t s1, float out[2][2])
+void sourceRange(const Source& s, const SourceRepairs* rep, int64_t s0, int64_t s1, float out[2][2])
 {
     s0 = std::max<int64_t>(0, s0);
     s1 = std::min<int64_t>(s.frames, s1);
@@ -20,7 +20,8 @@ void sourceRange(const Source& s, int64_t s0, int64_t s1, float out[2][2])
     if (s1 <= s0)
         return;
     const int64_t n = s1 - s0;
-    const PeakLevel* lv = n >= 4096 * 2 ? &s.peaks[1] : n >= 256 * 2 ? &s.peaks[0] : nullptr;
+    const PeakLevel* peaks = rep && !rep->peaks[0].data.empty() ? rep->peaks : s.peaks;
+    const PeakLevel* lv = n >= 4096 * 2 ? &peaks[1] : n >= 256 * 2 ? &peaks[0] : nullptr;
     if (lv && lv->blocks() > 0) {
         const int64_t b0 = s0 / lv->blockFrames, b1 = std::min<int64_t>(lv->blocks(), (s1 + lv->blockFrames - 1) / lv->blockFrames);
         for (int c = 0; c < 2; ++c) {
@@ -38,6 +39,15 @@ void sourceRange(const Source& s, int64_t s0, int64_t s1, float out[2][2])
     const int ch = s.channels;
     for (int c = 0; c < 2; ++c) {
         const int cc = c < ch ? c : 0;
+        if (rep) {
+            static thread_local std::vector<float> x;
+            x.resize(size_t(n));
+            readRepaired(s, rep, cc, s0, n, x.data());
+            const auto [lo, hi] = std::minmax_element(x.begin(), x.end());
+            out[c][0] = *lo;
+            out[c][1] = *hi;
+            continue;
+        }
         float mn = d[s0 * ch + cc], mx = mn;
         for (int64_t f = s0 + 1; f < s1; ++f) {
             const float v = d[f * ch + cc];
@@ -65,6 +75,7 @@ WaveColumns computeColumns(const RenderPlan& plan, const ChainParams& p, double 
     const auto& items = plan.items();
     if (items.empty() || fpp <= 0)
         return w;
+    const ChainParams::Matrix stage = p.channelMatrix();
     size_t first = 0;
     for (int x = 0; x < width; ++x) {
         const int64_t t0 = int64_t(std::floor(start + x * fpp));
@@ -90,7 +101,7 @@ WaveColumns computeColumns(const RenderPlan& plan, const ChainParams& p, double 
                 continue;
             }
             float r[2][2];
-            sourceRange(*it.src, it.srcStart + (from - it.start), it.srcStart + (to - it.start), r);
+            sourceRange(*it.src, it.repairs.get(), it.srcStart + (from - it.start), it.srcStart + (to - it.start), r);
             const float g = float(plan.gainAt(int(i), (from + to) / 2));
             for (int c = 0; c < 2; ++c) {
                 const float a = r[c][0] * g, b = r[c][1] * g;
@@ -107,9 +118,17 @@ WaveColumns computeColumns(const RenderPlan& plan, const ChainParams& p, double 
         if (!any)
             continue;
         w.silent[size_t(x)] = 0;
-        // Channel stage: polarity, then 1CH.
-        if (p.invertL) { const float t = mn[0]; mn[0] = -mx[0]; mx[0] = -t; }
-        if (p.invertR) { const float t = mn[1]; mn[1] = -mx[1]; mx[1] = -t; }
+        // Channel stage: polarity, level and pan, then 1CH. Where L and R are mixed the sum of their
+        // ranges is shown (the highest it can be).
+        const float inMn[2] = {mn[0], mn[1]}, inMx[2] = {mx[0], mx[1]};
+        const float g[2][2] = {{stage.ll, stage.lr}, {stage.rl, stage.rr}};
+        for (int c = 0; c < 2; ++c) {
+            mn[c] = mx[c] = 0;
+            for (int k = 0; k < 2; ++k) {
+                mn[c] += std::min(inMn[k] * g[c][k], inMx[k] * g[c][k]);
+                mx[c] += std::max(inMn[k] * g[c][k], inMx[k] * g[c][k]);
+            }
+        }
         if (w.lanes == 1) {
             float a, b;
             switch (p.monoMode) {

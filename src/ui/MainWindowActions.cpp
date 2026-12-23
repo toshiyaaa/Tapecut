@@ -185,7 +185,9 @@ bool MainWindow::openProject(const QString& path)
     if (!errors.isEmpty())
         QMessageBox::warning(this, tr("Open project"),
                              tr("Some audio files could not be loaded. Their clips are shown in red and play as silence.\n\n%1").arg(errors.join(QLatin1Char('\n'))));
-    m_message->setText(tr("Opened %1").arg(QFileInfo(path).fileName()));
+    m_message->setText(m_project->repairsDropped()
+                           ? tr("Opened %1. An audio file has changed since, so its click removal was left out.").arg(QFileInfo(path).fileName())
+                           : tr("Opened %1").arg(QFileInfo(path).fileName()));
     return true;
 }
 
@@ -350,15 +352,28 @@ void MainWindow::exportDialog()
 {
     if (m_project->length() == 0)
         return;
-    QString name = m_project->path().isEmpty() ? QString() : QFileInfo(m_project->path()).completeBaseName();
-    if (name.isEmpty() && !m_project->sources().empty())
-        name = QFileInfo(m_project->sources().begin()->second->path).completeBaseName() + QStringLiteral("_edit");
-    if (name.isEmpty())
-        name = QStringLiteral("tapecut");
-    ExportDialog d(this, *m_project, m_wave->hasSelection(), name);
+    ExportDialog d(this, *m_project, m_wave->hasSelection(), suggestedExportName());
     if (d.exec() != QDialog::Accepted)
         return;
     exportTo(d.targets(), d.selectionOnly());
+}
+
+void MainWindow::exportSplitDialog()
+{
+    if (m_project->length() == 0)
+        return;
+    ExportDialog d(this, *m_project, m_wave->hasSelection(), suggestedExportName(), true);
+    if (d.exec() != QDialog::Accepted)
+        return;
+    exportTo(d.targets(), d.selectionOnly());
+}
+
+QString MainWindow::suggestedExportName() const
+{
+    QString name = m_project->path().isEmpty() ? QString() : QFileInfo(m_project->path()).completeBaseName();
+    if (name.isEmpty() && !m_project->sources().empty())
+        name = QFileInfo(m_project->sources().begin()->second->path).completeBaseName() + QStringLiteral("_edit");
+    return name.isEmpty() ? QStringLiteral("tapecut") : name;
 }
 
 bool MainWindow::exportTo(const std::vector<ExportTarget>& targets, bool selectionOnly, QString* report)
@@ -439,11 +454,12 @@ void MainWindow::showShortcuts()
         {tr("Playback"), {aPlay, aPlayFrom, aPlayToEnd, aPlayAround, aLoop, aBypass}},
         {tr("Moving"), {aHome, aEnd, aLeft, aRight, aLeftFine, aRightFine, aPrevCut, aNextCut, aSelStart, aSelEnd, aPageLeft, aPageRight}},
         {tr("Selecting"), {aInPoint, aOutPoint, aExtLeft, aExtRight, aExtPrevCut, aExtNextCut, aSelToStart, aSelToEnd, aSelAll, aSelNone}},
-        {tr("Editing"), {aCut, aCopy, aPaste, aDelete, aDuplicate, aSilence, aTrim, aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aUndo, aRedo}},
+        {tr("Editing"), {aCut, aCopy, aPaste, aDelete, aDuplicate, aSilence, aTrim, aSplit, aUndo, aRedo}},
+        {tr("Processing"), {aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aDeclick}},
         {tr("Markers"), {aAddMarker, aPrevMarker, aNextMarker, aShowMarkers}},
         {tr("View and meters"), {aZoomIn, aZoomOut, aZoomSel, aZoomFit, aTaller, aShorter, aVFit, aVReset, aMeterReset, aSidePanel, aShowMedia}},
         {tr("Channels and effects"), aTabs + QList<QAction*>{aToggleMono}},
-        {tr("Files"), {aNew, aOpen, aSave, aSaveAs, aImport, aExport, aSettings, aHelpStart, aShortcuts}},
+        {tr("Files"), {aNew, aOpen, aSave, aSaveAs, aImport, aExport, aExportSplit, aSettings, aHelpStart, aShortcuts}},
     };
     QString html = QStringLiteral("<table cellspacing='0' cellpadding='2'>");
     for (const Group& g : groups) {
@@ -827,52 +843,86 @@ void MainWindow::measureDc()
     m_message->setText(text.section(QLatin1Char('\n'), 0, 0));
 }
 
-int MainWindow::autoCompFromPeaks()
+std::vector<Click> MainWindow::scanClicks()
 {
     const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
     const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
-    if (b <= a)
-        return 0;
-    BlockLevels bl;
+    std::vector<Click> clicks;
     const RenderPlanPtr plan = m_project->plan();
-    const ChainParams params = m_project->params();
-    if (!runBusy(tr("Looking for momentary peaks…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
-            bl = scanBlocks(*plan, params, m_project->rate(), a, b, &pr, &c);
+    if (b > a && !runBusy(tr("Looking for clicks…"), [&](std::atomic<int>& pr, std::atomic<bool>& c) {
+            clicks = findClicks(*plan, m_project->rate(), a, b, &pr, &c);
         }))
+        clicks.clear();
+    return clicks;
+}
+
+int MainWindow::applyClicks(const std::vector<Click>& clicks)
+{
+    if (clicks.empty())
         return 0;
-    const PeakFind f = findPeaks(bl, 10.0);
-    m_effects->showTab(5);
-    if (f.at.empty()) {
-        m_wave->setPeakHints({});
-        const QString t = tr("No momentary peaks were found: the compressor was not changed.");
-        m_effects->setPeakState(t);
-        m_message->setText(t);
-        return 0;
+    std::map<int, std::vector<RepairPatch>> patches;
+    for (const Click& c : clicks)
+        patches[c.source].push_back(c.patch);
+    m_project->applyRepairs(tr("Remove clicks"), addRepairs(m_project->repairs(), m_project->sources(), patches));
+    const int n = int(groupClicks(clicks, m_project->rate()).size());
+    m_message->setText(tr("Clicks removed: %1. The audio file itself is not changed.").arg(n));
+    return n;
+}
+
+int MainWindow::declickWith(int sensitivity, double maxMs)
+{
+    std::vector<Click> clicks = scanClicks();
+    std::erase_if(clicks, [&](const Click& c) { return !clickWanted(c, sensitivity, maxMs, m_project->rate()); });
+    return applyClicks(clicks);
+}
+
+void MainWindow::declick()
+{
+    if (m_project->length() == 0)
+        return;
+    if (m_player->isPlaying())
+        stopPlay();
+    const std::vector<Click> clicks = scanClicks();
+    if (clicks.empty()) {
+        m_message->setText(tr("No clicks were found."));
+        return;
     }
-    // Catch only the peaks: the threshold just above the rest of the sound, fast attack,
-    // a ratio that brings the loudest peak to about 3 dB above the threshold.
-    ChainParams p = m_project->params();
-    const double over = std::max(0.0, f.loudestDb - f.thresholdDb);
-    p.compOn = true;
-    p.compThresholdDb = std::round(f.thresholdDb * 2.0) / 2.0;
-    p.compRatio = std::clamp(over > 3.0 ? over / 3.0 : 4.0, 2.0, 20.0);
-    p.compRatio = std::round(p.compRatio * 2.0) / 2.0;
-    p.compKneeDb = 2.0;
-    p.compAttackMs = 0.5;
-    p.compReleaseMs = 80.0;
-    p.compAutoMakeup = false;
-    p.compMakeupDb = 0.0;
-    m_project->applyParams(tr("Compressor: set from the peaks"), p);
-    m_wave->setPeakHints(f.at);
-    const QString t = tr("%1 momentary peaks found (red marks on the waveform; the loudest %2 dBFS). "
-                         "Threshold %3 dB, ratio %4 : 1, attack 0.5 ms — play to check.")
-                          .arg(f.at.size())
-                          .arg(f.loudestDb, 0, 'f', 1)
-                          .arg(p.compThresholdDb, 0, 'f', 1)
-                          .arg(p.compRatio, 0, 'g', 3);
-    m_effects->setPeakState(t);
-    m_message->setText(t);
-    return int(f.at.size());
+    const double start = m_wave->viewStart(), fpp = m_wave->framesPerPixel();
+    DeclickDialog d(clicks, m_project->rate(), this);
+    connect(&d, &DeclickDialog::marksChanged, m_wave, [this](const std::vector<int64_t>& at) { m_wave->setClickMarks(at); });
+    connect(&d, &DeclickDialog::showRequested, m_wave, [this](qint64 at) {
+        const double f = m_project->rate() * 0.06 / std::max(1, m_wave->width()); // 60 ms across the screen
+        m_wave->setView(double(at) - f * m_wave->width() / 2.0, f);
+    });
+    m_wave->setClickMarks(d.marks());
+    // Beside the waveform, so the marks can be seen
+    d.adjustSize();
+    d.move(m_effects->mapToGlobal(QPoint((m_effects->width() - d.width()) / 2, 0)));
+    const bool ok = d.exec() == QDialog::Accepted;
+    m_wave->setClickMarks({});
+    m_wave->setView(start, fpp);
+    if (ok)
+        applyClicks(d.chosen());
+}
+
+void MainWindow::removeClickRepairs()
+{
+    const int64_t a = m_wave->hasSelection() ? m_wave->selStart() : 0;
+    const int64_t b = m_wave->hasSelection() ? m_wave->selEnd() : m_project->length();
+    std::map<int, std::vector<std::pair<int64_t, int64_t>>> ranges;
+    for (const auto& it : m_project->plan()->items()) {
+        const int64_t from = std::max(a, it.start - it.pre), to = std::min(b, it.start + it.length + it.post);
+        if (it.src && from < to)
+            ranges[it.sourceId].push_back({it.srcStart + from - it.start, it.srcStart + to - it.start});
+    }
+    int64_t n = 0;
+    const RepairsPtr r = removeRepairs(m_project->repairs(), m_project->sources(), ranges, &n);
+    if (n == 0) {
+        m_message->setText(tr("There is no removed click here."));
+        return;
+    }
+    m_project->applyRepairs(tr("Bring back the original waveform"), r);
+    m_message->setText(tr("The original waveform is back in this range."));
 }
 
 void MainWindow::learnNoise(bool fromSelection)
@@ -1113,7 +1163,7 @@ void MainWindow::contextMenu(const QPoint& pos, int64_t t)
     for (QAction* a : {aCut, aCopy, aPaste, aDelete, aSilence, aTrim})
         menu.addAction(a);
     menu.addSeparator();
-    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aNoFades, aGain, aNormalize, aNormalizeAvg})
+    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aNoFades, aGain, aNormalize, aNormalizeAvg, aDeclick})
         menu.addAction(a);
     const ClipList& clips = m_project->clips();
     const int i = clipAt(clips, t);

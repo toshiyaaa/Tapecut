@@ -34,7 +34,13 @@
 #include <QThread>
 #include <QTimer>
 #include <QUrl>
+#include <QSlider>
+#include <QTreeWidget>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <set>
 
 namespace tc {
 
@@ -214,14 +220,15 @@ ImportCheckDialog::Place ImportCheckDialog::place() const
 
 // ---------------------------------------------------------------- ExportDialog
 
-ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName)
-    : QDialog(parent), m_project(project)
+ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName,
+                           bool splitChannels)
+    : QDialog(parent), m_project(project), m_split(splitChannels)
 {
-    setWindowTitle(tr("Export"));
+    setWindowTitle(m_split ? tr("Export L and R as two mono files") : tr("Export"));
     auto* lay = new QVBoxLayout(this);
     lay->setSpacing(10);
     auto* head = new QHBoxLayout;
-    head->addWidget(Theme::makeLabel(tr("Export"), "heading", this));
+    head->addWidget(Theme::makeLabel(windowTitle(), "heading", this));
     head->addStretch();
     head->addWidget(new HelpButton(QStringLiteral("export"), this));
     lay->addLayout(head);
@@ -305,6 +312,7 @@ ExportDialog::ExportDialog(QWidget* parent, const Project& project, bool hasSele
         connect(b, &QCheckBox::toggled, this, &ExportDialog::updateState);
     for (QComboBox* c : {m_rate, m_bits, m_mp3Mode})
         connect(c, &QComboBox::currentIndexChanged, this, &ExportDialog::updateState);
+    connect(m_name, &QLineEdit::textChanged, this, &ExportDialog::updateState);
     updateState();
     setMinimumWidth(640);
 }
@@ -324,9 +332,12 @@ void ExportDialog::updateState()
     m_mp3Vbr->setEnabled(mp3);
     m_mp3Note->setText(tr("MP3 is written at %1 (MP3 has no 96 / 192 kHz); the program is converted when needed. %2")
                            .arg(rateName(mp3RateFor(m_project.rate())),
-                                m_project.channels() == 1 ? tr("1CH project: mono MP3.") : tr("2CH project: joint stereo MP3.")));
+                                m_split ? tr("Each file is a mono MP3.") : m_project.channels() == 1 ? tr("1CH project: mono MP3.") : tr("2CH project: joint stereo MP3.")));
     const int threads = AppSettings::exportThreads() > 0 ? AppSettings::exportThreads() : QThread::idealThreadCount();
-    m_info->setText(tr("Channels: %1CH (as set in the project). Fast export uses %2 CPU threads; all formats are written in one pass.")
+    if (m_split)
+        m_info->setText(tr("Two files of 1CH each: “%1_L” (left) and “%1_R” (right), with the effects as you hear them.").arg(m_name->text().trimmed()));
+    else
+        m_info->setText(tr("Channels: %1CH (as set in the project). Fast export uses %2 CPU threads; all formats are written in one pass.")
                         .arg(m_project.channels()).arg(threads));
 }
 
@@ -360,6 +371,18 @@ std::vector<ExportTarget> ExportDialog::targets() const
         f.mp3Kbps = m_mp3Rate->currentData().toInt();
         f.mp3VbrQuality = m_mp3Vbr->currentData().toInt();
         out.push_back({base + QStringLiteral(".mp3"), f});
+    }
+    if (m_split) {
+        std::vector<ExportTarget> both;
+        for (const ExportTarget& t : out)
+            for (int c = 0; c < 2; ++c) {
+                ExportTarget x = t;
+                x.only = c;
+                x.format.channels = 1;
+                x.path.insert(base.size(), c == 0 ? QStringLiteral("_L") : QStringLiteral("_R"));
+                both.push_back(x);
+            }
+        return both;
     }
     return out;
 }
@@ -606,6 +629,163 @@ void NormalizeDialog::refreshResult()
     m_limit->setVisible(over && !m_limiterOn);
     if (over && !m_limiterOn)
         m_limit->setChecked(true);
+}
+
+// ---------------------------------------------------------------- DeclickDialog
+
+std::vector<std::vector<size_t>> groupClicks(const std::vector<Click>& clicks, int rate)
+{
+    std::vector<std::vector<size_t>> out;
+    for (size_t i = 0; i < clicks.size(); ++i) {
+        const bool same = !out.empty() && out.back().size() == 1 && clicks[out.back()[0]].patch.channel != clicks[i].patch.channel &&
+                          clicks[out.back()[0]].source == clicks[i].source && clicks[i].at - clicks[out.back()[0]].at <= rate / 500;
+        if (same)
+            out.back().push_back(i);
+        else
+            out.push_back({i});
+    }
+    return out;
+}
+
+bool clickWanted(const Click& c, int sensitivity, double maxMs, int rate)
+{
+    return c.scoreDb >= clickScoreFor(sensitivity) && double(c.patch.samples.size()) * 1000.0 / rate <= maxMs + 0.05;
+}
+
+DeclickDialog::DeclickDialog(const std::vector<Click>& clicks, int rate, QWidget* parent)
+    : QDialog(parent), m_clicks(clicks), m_rate(rate)
+{
+    setWindowTitle(tr("Remove clicks"));
+    auto* lay = new QVBoxLayout(this);
+    lay->setSpacing(8);
+    auto* head = new QHBoxLayout;
+    auto* what = Theme::makeLabel(tr("Finds electric clicks and crackle — needle-like peaks that do not belong to the sound — and redraws only those few "
+                                     "samples from the waveform on both sides."), "muted", this);
+    what->setWordWrap(true);
+    head->addWidget(what, 1);
+    head->addWidget(new HelpButton(QStringLiteral("declick"), this), 0, Qt::AlignTop);
+    lay->addLayout(head);
+
+    auto* form = new QFormLayout;
+    auto* row = new QHBoxLayout;
+    m_sens = new QSlider(Qt::Horizontal, this);
+    m_sens->setRange(1, 10);
+    m_sens->setPageStep(1);
+    m_sens->setTickPosition(QSlider::TicksBelow);
+    m_sensText = new QLabel(this);
+    m_sensText->setMinimumWidth(180);
+    row->addWidget(m_sens, 1);
+    row->addWidget(m_sensText);
+    form->addRow(tr("Sensitivity"), row);
+    m_maxMs = new QDoubleSpinBox(this);
+    m_maxMs->setRange(0.1, kClickMaxMs);
+    m_maxMs->setDecimals(1);
+    m_maxMs->setSingleStep(0.5);
+    m_maxMs->setSuffix(QStringLiteral(" ms"));
+    m_maxMs->setToolTip(tr("Anything longer is left alone."));
+    form->addRow(tr("Longest click"), m_maxMs);
+    lay->addLayout(form);
+
+    m_list = new QTreeWidget(this);
+    m_list->setRootIsDecorated(false);
+    m_list->setUniformRowHeights(true);
+    m_list->setHeaderLabels({tr("Time"), tr("Channel"), tr("Height"), tr("Length")});
+    m_list->setMinimumHeight(170);
+    m_list->setColumnWidth(0, 190);
+    lay->addWidget(m_list, 1);
+    lay->addWidget(Theme::makeLabel(tr("Choose a line to see the place in the waveform. Clear its tick to leave it as it is."), "note", this));
+    m_count = new QLabel(this);
+    lay->addWidget(m_count);
+    lay->addWidget(buttons(this, tr("Remove")));
+
+    QSettings s;
+    m_sens->setValue(std::clamp(s.value(QStringLiteral("declick/sensitivity"), 5).toInt(), 1, 10));
+    m_maxMs->setValue(s.value(QStringLiteral("declick/maxMs"), 5.0).toDouble());
+    connect(m_sens, &QSlider::valueChanged, this, [this]() { rebuild(); });
+    connect(m_maxMs, &QDoubleSpinBox::valueChanged, this, [this]() { rebuild(); });
+    connect(m_list, &QTreeWidget::itemChanged, this, [this]() { updateCount(); });
+    connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* it) {
+        if (it)
+            emit showRequested(m_clicks[m_rows[size_t(m_list->indexOfTopLevelItem(it))][0]].at);
+    });
+    connect(this, &QDialog::accepted, this, [this]() {
+        QSettings st;
+        st.setValue(QStringLiteral("declick/sensitivity"), m_sens->value());
+        st.setValue(QStringLiteral("declick/maxMs"), m_maxMs->value());
+    });
+    rebuild();
+    resize(620, 420);
+}
+
+void DeclickDialog::rebuild()
+{
+    const int v = m_sens->value();
+    m_sensText->setText(QStringLiteral("%1  %2").arg(v).arg(v <= 3 ? tr("only clear ones") : v <= 6 ? tr("standard") : tr("faint ones too")));
+    // Ticks taken away stay away, also when the line goes and comes back
+    for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
+        if (m_list->topLevelItem(i)->checkState(0) != Qt::Checked)
+            m_off.insert(m_rows[size_t(i)][0]);
+        else
+            m_off.erase(m_rows[size_t(i)][0]);
+    }
+    const QSignalBlocker block(m_list);
+    m_list->clear();
+    m_rows.clear();
+    std::vector<size_t> index;
+    std::vector<Click> wanted;
+    for (size_t i = 0; i < m_clicks.size(); ++i)
+        if (clickWanted(m_clicks[i], v, m_maxMs->value(), m_rate)) {
+            index.push_back(i);
+            wanted.push_back(m_clicks[i]);
+        }
+    QList<QTreeWidgetItem*> items;
+    for (auto& g : groupClicks(wanted, m_rate)) {
+        double level = -200;
+        size_t len = 0;
+        for (size_t& k : g) {
+            k = index[k];
+            level = std::max(level, m_clicks[k].levelDb);
+            len = std::max(len, m_clicks[k].patch.samples.size());
+        }
+        const Click& c = m_clicks[g[0]];
+        const QString ch = g.size() > 1 ? QStringLiteral("L + R") : c.patch.channel == 0 ? QStringLiteral("L") : QStringLiteral("R");
+        auto* it = new QTreeWidgetItem({timeText(c.at, m_rate), ch, QStringLiteral("%1 dBFS").arg(level, 0, 'f', 1),
+                                        QStringLiteral("%1 ms").arg(double(len) * 1000.0 / m_rate, 0, 'f', 2)});
+        it->setCheckState(0, m_off.count(g[0]) ? Qt::Unchecked : Qt::Checked);
+        items.append(it);
+        m_rows.push_back(g);
+    }
+    m_list->addTopLevelItems(items);
+    updateCount();
+}
+
+void DeclickDialog::updateCount()
+{
+    const auto at = marks();
+    m_count->setText(at.empty() ? tr("Nothing to remove. Raise the sensitivity to find fainter clicks.")
+                                : tr("%1 places will be repaired (red marks on the waveform).").arg(at.size()));
+    if (auto* box = findChild<QDialogButtonBox*>())
+        box->button(QDialogButtonBox::Ok)->setEnabled(!at.empty());
+    emit marksChanged(at);
+}
+
+std::vector<int64_t> DeclickDialog::marks() const
+{
+    std::vector<int64_t> out;
+    for (size_t i = 0; i < m_rows.size(); ++i)
+        if (m_list->topLevelItem(int(i))->checkState(0) == Qt::Checked)
+            out.push_back(m_clicks[m_rows[i][0]].at);
+    return out;
+}
+
+std::vector<Click> DeclickDialog::chosen() const
+{
+    std::vector<Click> out;
+    for (size_t i = 0; i < m_rows.size(); ++i)
+        if (m_list->topLevelItem(int(i))->checkState(0) == Qt::Checked)
+            for (size_t k : m_rows[i])
+                out.push_back(m_clicks[k]);
+    return out;
 }
 
 // ---------------------------------------------------------------- About

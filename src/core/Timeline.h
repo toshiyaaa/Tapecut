@@ -3,6 +3,7 @@
 // Non-destructive edit list: the program is a row of clips, each a piece of a source
 // (or silence) with its own gain and fades. Cutting only changes this list.
 
+#include "Repair.h"
 #include "Source.h"
 
 #include <cstdint>
@@ -36,7 +37,6 @@ struct Clip {
 };
 
 using ClipList = std::vector<Clip>;
-using SourceMap = std::map<int, SourcePtr>;
 
 int64_t totalLength(const ClipList& clips);
 int64_t clipStart(const ClipList& clips, int index);
@@ -75,7 +75,7 @@ void gainRange(ClipList& clips, int64_t a, int64_t b, double addDb);
 class RenderPlan {
 public:
     RenderPlan() = default;
-    RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShape crossfadeShape);
+    RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShape crossfadeShape, const RepairsPtr& repairs = nullptr);
 
     int64_t length() const { return m_length; }
     bool empty() const { return m_length == 0; }
@@ -85,6 +85,7 @@ public:
 
     struct Item {
         SourcePtr src;      // null: silence (or a missing file)
+        std::shared_ptr<const SourceRepairs> repairs; // null: none
         int sourceId = -1;
         bool missing = false; // the clip's file is not loaded
         int64_t start = 0;  // timeline

@@ -20,6 +20,7 @@ namespace tc {
 struct ExportTarget {
     QString path;
     WriteFormat format; // channels come from the chain; the rate may differ from the project (resampled)
+    int only = -1;      // 0: write just the left channel, 1: just the right one, as a mono file
 };
 
 struct ExportJob {

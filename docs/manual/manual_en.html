@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Tapecut User Manual</title><link rel="stylesheet" href="manual.css"></head><body>
-<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>User manual</p><p>Version 1.2</p></div></div>
+<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>User manual</p><p>Version 1.3</p></div></div>
 
 <h2>Contents</h2>
 <ol class="toc"><li><a href="#s1">What Tapecut does</a></li><li><a href="#s2">Requirements and installation</a></li><li><a href="#s3">The main window</a></li><li><a href="#s4">Projects and importing</a></li><li><a href="#s5">Media explorer</a></li><li><a href="#s6">Playing and moving</a></li><li><a href="#s7">Selecting</a></li><li><a href="#s8">Editing</a></li><li><a href="#s9">Joins and fades</a></li><li><a href="#s10">Zooming the waveform</a></li><li><a href="#s11">Markers</a></li><li><a href="#s12">Channels and polarity</a></li><li><a href="#s13">Working the effects</a></li><li><a href="#s14">Noise reduction</a></li><li><a href="#s15">Gate</a></li><li><a href="#s16">EQ</a></li><li><a href="#s17">De-esser</a></li><li><a href="#s18">Compressor</a></li><li><a href="#s19">Output and limiter</a></li><li><a href="#s20">Meters</a></li><li><a href="#s21">Export</a></li><li><a href="#s22">Saving and project files</a></li><li><a href="#s23">Settings</a></li><li><a href="#s24">Keyboard shortcuts</a></li><li><a href="#s25">Troubleshooting</a></li><li><a href="#s26">License and contact</a></li></ol>
@@ -10,8 +10,9 @@
 <ul>
 <li><b>Non-destructive</b>: the original audio files are never changed. Edits are kept in a project file (<code>.tapecut</code>) with unlimited undo.</li>
 <li><b>Clean joins</b>: deleting or pasting a range puts a crossfade on the join automatically, so there are no clicks.</li>
-<li><b>Sound shaping</b>: DC notch, noise reduction, gate, 6-band EQ, de-esser, compressor (set up automatically from momentary peaks), limiter and dither removal, worked with knobs and meters like analog equipment.</li>
+<li><b>Sound shaping</b>: DC notch, noise reduction, gate, 6-band EQ, de-esser, compressor, limiter and dither removal, worked with knobs and meters like analog equipment.</li>
 <li><b>Normalize</b>: bring the peak to −1 dBFS, or the average level (loudness in LUFS, or RMS) to a target for broadcast, podcasts or streaming.</li>
+<li><b>Click removal</b>: finds needle-like electric clicks and redraws them from the waveform on both sides.</li>
 <li><b>Markers</b>: press K while listening to mark places, name them, and jump to them from a list.</li>
 <li><b>Media explorer</b>: see the audio files in a folder, listen to them, and import them.</li>
 <li><b>Presets</b>: keep effect settings under a name and use them with other recordings.</li>
@@ -100,15 +101,25 @@
 <tr><td>Split at the cursor</td><td><kbd>S</kbd></td><td>Splits the clip in two; the sound does not change.</td></tr>
 <tr><td>Clip gain</td><td><kbd>Ctrl</kbd>+<kbd>G</kbd></td><td>Raises or lowers the selection (or everything) by −48 to +24 dB.</td></tr>
 <tr><td>Normalize (peak)</td><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd></td><td>Brings the peak of the selection (or everything) to −1 dBFS, measured before the effects.</td></tr>
-<tr><td>Normalize (average)</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Brings the average level of the selection (or everything) to a target (see below).</td></tr></table>
+<tr><td>Normalize (average)</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd></td><td>Brings the average level of the selection (or everything) to a target (see below).</td></tr>
+<tr><td>Remove clicks</td><td><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd></td><td>Finds needle-like electric clicks in the selection (or everything) and takes them out of the waveform (see below).</td></tr></table>
 <h3>Normalize (average)</h3>
 <figure><img src="images/normalize_en.png" alt=""><figcaption>“Normalize to an average level”, with the levels now and the peak it will have</figcaption></figure>
-<p>When recordings come in at different levels, this makes them sound equally loud. Edit → “Normalize (average)…” first measures the selection (or everything) before the effects and shows the levels.</p>
+<p>When recordings come in at different levels, this makes them sound equally loud. Processing → “Normalize (average)…” first measures the selection (or everything) before the effects and shows the levels.</p>
 <table class="wrap">
 <tr><td>Measure by</td><td><b>Loudness (LUFS)</b> is close to how loud it sounds and is what broadcast and streaming use (the usual choice). <b>RMS</b> is the average of the waveform.</td></tr>
 <tr><td>Target</td><td>The level to reach. The “Common” buttons give broadcast −24 (Japan) and −23 (EBU), podcasts −16 and streaming −14 LUFS.</td></tr>
 <tr><td>Change</td><td>How much it raises or lowers, and the peak that results. When the peak would go above the limiter's ceiling it tells you, and “Turn on the limiter…” turns the limiter on at the same time.</td></tr></table>
 <p>The change is applied as clip gain and one <kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it.</p>
+<h3>Removing clicks</h3>
+<p>Seen up close, an electric click is a needle that does not join up with the waves around it. Processing → “Remove clicks…” (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd>) redraws only that short part (usually a few samples, up to a few ms) with a waveform worked out from the sound on both sides. Nothing is turned down, so the sound around it stays the same.</p>
+<figure><img src="images/click_en.png" alt=""><figcaption>Before (top) and after (bottom). The red mark is the place found</figcaption></figure>
+<figure><img src="images/declick_en.png" alt=""><figcaption>“Remove clicks” with the list of places found</figcaption></figure>
+<table class="wrap">
+<tr><td>Sensitivity</td><td>Higher finds fainter clicks. 5 is the usual value. Raise it when clicks remain, lower it when it picks up sounds you need.</td></tr>
+<tr><td>Longest click</td><td>Anything longer is left alone. 5 ms suits almost everything.</td></tr>
+<tr><td>List</td><td>Choose a line to see the place up close in the waveform. Clear the tick of anything you want to keep.</td></tr></table>
+<p>Sounds that ring on after they start, such as a knock on a desk or a drum, are left alone. The audio file is not changed. The repairs are saved with the project, and Edit → “Bring back the original waveform (undo click removal)” takes them back at any time, for the selection (or everything). When the same part of a recording is used twice in the program, both are repaired.</p>
 
 <h2 id="s9">9. Joins and fades</h2>
 <h3>What happens at a cut</h3>
@@ -123,7 +134,7 @@
 <li>Without a selection, the fade runs from the start of the clip to the cursor (in), or from the cursor to the end of the clip (out).</li>
 <li>You can also drag the small squares at the top corners of a clip.</li>
 <li>Right-click a fade to change its curve (linear, equal power, fast, slow, S-curve). The curve of new fades is set in Settings.</li>
-<li>Edit → Remove fades in the selection takes them off.</li></ul>
+<li>Processing → Remove fades in the selection takes them off.</li></ul>
 
 <h2 id="s10">10. Zooming the waveform</h2>
 <h3>In time</h3>
@@ -165,6 +176,15 @@
 <h3>Polarity</h3>
 <p>Turns the waveform upside down. On its own it sounds the same, but when two microphones picked up the same sound and one is reversed (wiring, placement), mixing them makes the sound thin and the bass disappear. If the phase on the meters goes below 0 (red), or 1CH sounds thin, try “Invert L” or “Invert R”; when the phase is positive again, it is fixed. “Invert 1CH” reverses the mixed mono output.</p>
 
+<h3>Level of L and R</h3>
+<p>L LEVEL and R LEVEL raise or lower each channel alone by up to ±12 dB, to even out left and right (0.1 dB steps, <kbd>Shift</kbd> for fine turning, double-click for 0 dB). The waveform follows at once. In 1CH they set the balance of the two before they are made into one.</p>
+<h3>Pan of L and R</h3>
+<p><b>L PAN</b> and <b>R PAN</b> under the levels set where L and R are heard, each on its own (they are not linked). L100 is far left, C the centre, R100 far right.</p>
+<ul>
+<li><b>2CH</b>: L starts at the left (L100) and R at the right (R100), as recorded. When two voices are split between the sides, bring both towards C to hear them in both ears.</li>
+<li><b>1CH</b>: there are no sides, so both are in the centre (C) and cannot be moved. Back in 2CH the earlier settings return.</li>
+</ul>
+<p>In the centre each side gets −3 dB, so a sound keeps about the same loudness as it moves. When L and R hold the same sound and both are in the centre, it gets about 3 dB louder: check the meters. Pan is not used when L and R are exported as separate files.</p>
 <h3>DC notch</h3>
 <p>Some recorders leave the whole waveform a little above or below the zero line (a DC offset). You cannot hear it, but it can click at edit points and make one side reach the ceiling sooner. The <b>DC notch</b> on the right of the Channels tab, the <b>very first</b> stage of the effects, removes only that offset.</p>
 <table class="wrap">
@@ -245,12 +265,6 @@
 <tr><td>MAKE-UP</td><td>Raises the sound by what was taken off. With <b>AUTO</b> lit it is calculated for you.</td></tr></table>
 <p>The <b>GAIN REDUCTION</b> needle shows how many dB are being taken off. It rests at 0 on the right and swings left. For voice, 3–6 dB on the loud parts is natural. The graph shows input level (across) against output level (up).</p>
 <div class="tip">Start with RATIO 3, ATTACK 10 ms, RELEASE 150 ms and lower THRESHOLD until the needle swings 3–6 dB.</div>
-<h3>Find momentary peaks and set up</h3>
-<p>“Find momentary peaks and set up” below the panel (also in the Effects menu) searches the selection (or everything) for short sounds that are suddenly louder than what is around them: a knock on the desk, the start of a laugh, a breath hitting the microphone. They are shown as <b>red marks</b> on the waveform, and the compressor is set to catch only them:</p>
-<ul><li>THRESHOLD: just above the peaks of the rest of the sound</li>
-<li>RATIO: enough to bring the loudest peak to 3 dB above the threshold</li>
-<li>ATTACK 0.5 ms, RELEASE 80 ms, KNEE 2 dB, MAKE-UP 0 dB</li></ul>
-<p>The result is shown next to the button. It only turns the knobs, so adjust them by ear (<kbd>Ctrl</kbd>+<kbd>Z</kbd> undoes it). The red marks go away when you edit the waveform.</p>
 
 <h2 id="s19">19. Output and limiter</h2>
 <figure><img src="images/fx_limiter_en.png" alt=""><figcaption>The Limiter / output tab</figcaption></figure>
@@ -288,6 +302,8 @@
 <li><b>Dither</b>: when reducing to 16 or 24 bit, a tiny noise is added so quiet sounds do not get grainy. Normally leave it on.</li>
 <li><b>MP3</b>: written at 44.1 or 48 kHz. Constant 192–320 kbps, or variable V0–V2, give high quality.</li></ul>
 <p>Exports always include the effects (the Ctrl+B bypass is for playback only), and the channels follow the project (2CH / 1CH). Export shares the work over all CPU cores, so it finishes much faster than real time.</p>
+<h3>L and R as two mono files</h3>
+<p>Channels → “Export L and R as two mono files…” (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd>) writes the left and the right channel as a 1CH file each. “_L” and “_R” are added to the name. Formats and range work as in the normal export.</p>
 
 <h2 id="s22">22. Saving and project files</h2>
 <ul><li>File → Save project (<kbd>Ctrl</kbd>+<kbd>S</kbd>), Save project as… (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd>). Recent projects are under File → Recent projects.</li>
@@ -314,10 +330,10 @@
 <tr><th>Playback</th><td><kbd>Space</kbd> play / stop, <kbd>Enter</kbd> from the selection start, <kbd>Shift</kbd>+<kbd>Space</kbd> to the end, <kbd>P</kbd> around the cursor, <kbd>L</kbd> loop, <kbd>Ctrl</kbd>+<kbd>B</kbd> without effects</td></tr>
 <tr><th>Moving</th><td><kbd>Home</kbd> / <kbd>End</kbd>, <kbd>←</kbd> / <kbd>→</kbd> 1 s, <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd> 10 ms, <kbd>Ctrl</kbd>+<kbd>←</kbd> / <kbd>→</kbd> cuts, <kbd>[</kbd> / <kbd>]</kbd> selection start / end, <kbd>PageUp</kbd> / <kbd>PageDown</kbd></td></tr>
 <tr><th>Selecting</th><td><kbd>I</kbd> / <kbd>O</kbd> start / end, <kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>←</kbd> / <kbd>→</kbd>, <kbd>Shift</kbd>+<kbd>Home</kbd> / <kbd>End</kbd>, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Esc</kbd></td></tr>
-<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> normalize (average), <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
+<tr><th>Editing</th><td><kbd>Delete</kbd>, <kbd>Ctrl</kbd>+<kbd>X</kbd> / <kbd>C</kbd> / <kbd>V</kbd>, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Ctrl</kbd>+<kbd>L</kbd> silence, <kbd>Ctrl</kbd>+<kbd>T</kbd> keep only the selection, <kbd>S</kbd> split, <kbd>F</kbd> / <kbd>G</kbd> fade in / out, <kbd>X</kbd> crossfade, <kbd>Ctrl</kbd>+<kbd>G</kbd> gain, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> normalize (peak), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>N</kbd> normalize (average), <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>K</kbd> remove clicks, <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td></tr>
 <tr><th>Markers</th><td><kbd>K</kbd> add, <kbd>,</kbd> / <kbd>.</kbd> previous / next marker, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> marker list (in the list: <kbd>F2</kbd> rename, <kbd>Delete</kbd> delete, <kbd>Enter</kbd> play)</td></tr>
 <tr><th>View</th><td><kbd>↑</kbd> / <kbd>↓</kbd> zoom, <kbd>Ctrl</kbd>+<kbd>9</kbd> / <kbd>0</kbd> selection / everything, <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> vertical zoom, <kbd>Ctrl</kbd>+<kbd>8</kbd> / <kbd>7</kbd> fit / reset vertically, <kbd>R</kbd> reset meters, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> panel on the right, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> media explorer (in the list: <kbd>Space</kbd> listen)</td></tr>
-<tr><th>Other</th><td><kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd> effect tabs, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>
+<tr><th>Other</th><td><kbd>M</kbd> 1CH / 2CH, <kbd>Alt</kbd>+<kbd>1</kbd>…<kbd>7</kbd> effect tabs, <kbd>Ctrl</kbd>+<kbd>N</kbd> / <kbd>O</kbd> / <kbd>S</kbd>, <kbd>Ctrl</kbd>+<kbd>I</kbd> import, <kbd>Ctrl</kbd>+<kbd>E</kbd> export, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> export L / R, <kbd>Ctrl</kbd>+<kbd>,</kbd> settings, <kbd>Shift</kbd>+<kbd>F1</kbd> getting started</td></tr></table>
 
 <h2 id="s25">25. Troubleshooting</h2>
 <table class="wrap">

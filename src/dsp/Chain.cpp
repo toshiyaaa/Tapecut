@@ -458,11 +458,15 @@ int Chain::process(float* L, float* R, int n)
         d->dcX[0] = d->dcX[1] = d->dcY[0] = d->dcY[1] = 0;
     }
 
-    // 1. Channels: polarity, then mono.
-    if (p.invertL)
-        for (int i = 0; i < n; ++i) L[i] = -L[i];
-    if (p.invertR)
-        for (int i = 0; i < n; ++i) R[i] = -R[i];
+    // 1. Channels: polarity, level and pan of each, then mono.
+    if (const ChainParams::Matrix m = p.channelMatrix(); m.straight()) {
+        if (m.ll != 1.0f)
+            for (int i = 0; i < n; ++i) L[i] *= m.ll;
+        if (m.rr != 1.0f)
+            for (int i = 0; i < n; ++i) R[i] *= m.rr;
+    } else {
+        for (int i = 0; i < n; ++i) m.apply(L[i], R[i]);
+    }
     int channels = 2;
     if (p.outChannels == 1) {
         channels = 1;

@@ -209,7 +209,6 @@ MainWindow::MainWindow()
     connect(m_wave, &WaveformView::message, this, [this](const QString& t) { m_message->setText(t); });
     connect(m_effects, &EffectsPanel::learnNoiseRequested, this, &MainWindow::learnNoise);
     connect(m_effects, &EffectsPanel::dcMeasureRequested, this, &MainWindow::measureDc);
-    connect(m_effects, &EffectsPanel::peakCompRequested, this, [this]() { autoCompFromPeaks(); });
     connect(m_effects, &EffectsPanel::message, this, [this](const QString& t) { m_message->setText(t); });
     connect(m_player, &Player::finished, this, &MainWindow::onPlayerFinished);
     connect(m_meters, &MeterPanel::resetLoudness, this, [this]() {
@@ -326,6 +325,9 @@ void MainWindow::buildActions()
     aGain = act(tr("Clip gain…"), QString(), QKeySequence(QStringLiteral("Ctrl+G")), &MainWindow::clipGain);
     aNormalize = act(tr("Normalize (peak) to −1 dBFS"), QString(), QKeySequence(QStringLiteral("Ctrl+Shift+N")), &MainWindow::normalize);
     aNormalizeAvg = act(tr("Normalize (average)…"), QString(), QKeySequence(QStringLiteral("Ctrl+Alt+N")), &MainWindow::normalizeAverage);
+    aDeclick = act(tr("Remove clicks…"), QStringLiteral("peak"), QKeySequence(QStringLiteral("Ctrl+Alt+K")), &MainWindow::declick);
+    aUndeclick = act(tr("Bring back the original waveform (undo click removal)"), QString(), QKeySequence(), &MainWindow::removeClickRepairs);
+    aExportSplit = act(tr("Export L and R as two mono files…"), QStringLiteral("export"), QKeySequence(QStringLiteral("Ctrl+Shift+E")), &MainWindow::exportSplitDialog);
 
     aZoomIn = act(tr("Zoom in"), QStringLiteral("zoomIn"), QKeySequence(QStringLiteral("Ctrl+=")), [this]() {
         m_wave->zoomBy(2.0, double(m_player->isPlaying() ? m_player->position() : m_wave->cursor()));
@@ -362,7 +364,6 @@ void MainWindow::buildActions()
     aLearnSel = act(tr("Learn noise from the selection"), QStringLiteral("learn"), QKeySequence(), [this]() { learnNoise(true); });
     aLearnAuto = act(tr("Find the noise automatically"), QString(), QKeySequence(), [this]() { learnNoise(false); });
     aMeasureDc = act(tr("Measure the DC offset"), QString(), QKeySequence(), &MainWindow::measureDc);
-    aPeakComp = act(tr("Find momentary peaks and set up the compressor"), QStringLiteral("peak"), QKeySequence(), [this]() { autoCompFromPeaks(); });
     aSettings = act(tr("Settings…"), QStringLiteral("settings"), QKeySequence(QStringLiteral("Ctrl+,")), &MainWindow::showSettings);
     aAbout = act(tr("About Tapecut"), QString(), QKeySequence(), [this]() { showAbout(this); });
     aShortcuts = act(tr("Keyboard shortcuts"), QString(), QKeySequence(Qt::Key_F1), &MainWindow::showShortcuts);
@@ -463,14 +464,7 @@ void MainWindow::buildMenus()
     edit->addAction(aTrim);
     edit->addAction(aSplit);
     edit->addSeparator();
-    edit->addAction(aFadeIn);
-    edit->addAction(aFadeOut);
-    edit->addAction(aXfade);
-    edit->addAction(aNoFades);
-    edit->addSeparator();
-    edit->addAction(aGain);
-    edit->addAction(aNormalize);
-    edit->addAction(aNormalizeAvg);
+    edit->addAction(aUndeclick);
     edit->addAction(aDuplicate);
     edit->addSeparator();
     edit->addAction(aSelAll);
@@ -549,6 +543,8 @@ void MainWindow::buildMenus()
     ch->addAction(aInvR);
     ch->addAction(aInvM);
     ch->addSeparator();
+    ch->addAction(aExportSplit);
+    ch->addSeparator();
     QMenu* bits = ch->addMenu(tr("Bit depth for export"));
     auto* bitsGroup = new QActionGroup(this);
     for (int f = 0; f < 4; ++f) {
@@ -559,6 +555,18 @@ void MainWindow::buildMenus()
         aBits << a;
     }
 
+    // What changes the sound of the waveform itself
+    QMenu* proc = menuBar()->addMenu(tr("P&rocessing"));
+    proc->addAction(aFadeIn);
+    proc->addAction(aFadeOut);
+    proc->addAction(aXfade);
+    proc->addAction(aNoFades);
+    proc->addSeparator();
+    proc->addAction(aGain);
+    proc->addAction(aNormalize);
+    proc->addAction(aNormalizeAvg);
+    proc->addAction(aDeclick);
+
     QMenu* fx = menuBar()->addMenu(tr("E&ffects"));
     for (QAction* a : aTabs)
         fx->addAction(a);
@@ -568,7 +576,6 @@ void MainWindow::buildMenus()
     fx->addAction(aMeasureDc);
     fx->addAction(aLearnSel);
     fx->addAction(aLearnAuto);
-    fx->addAction(aPeakComp);
     fx->addSeparator();
     QMenu* presets = fx->addMenu(tr("Use a preset"));
     connect(presets, &QMenu::aboutToShow, this, [this, presets]() {
@@ -773,8 +780,9 @@ void MainWindow::updateActions()
     for (QAction* a : {aCut, aCopy, aDelete, aSilence, aTrim, aZoomSel, aLearnSel, aNoFades, aDuplicate})
         a->setEnabled(sel);
     aPaste->setEnabled(!m_clipboard.empty());
-    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aExport, aPlay, aZoomFit, aSelAll, aLearnAuto, aMeasureDc, aPeakComp})
+    for (QAction* a : {aSplit, aFadeIn, aFadeOut, aXfade, aGain, aNormalize, aNormalizeAvg, aExport, aPlay, aZoomFit, aSelAll, aLearnAuto, aMeasureDc, aDeclick, aExportSplit})
         a->setEnabled(any);
+    aUndeclick->setEnabled(any && m_project->repairs());
     aSave->setEnabled(m_formatConfirmed);
     aSaveAs->setEnabled(m_formatConfirmed);
     const ChainParams& p = m_project->params();
@@ -825,7 +833,7 @@ void MainWindow::retheme()
         {aNew, "newProject"}, {aOpen, "open"}, {aSave, "save"}, {aImport, "import"}, {aExport, "export"}, {aUndo, "undo"},
         {aRedo, "redo"}, {aCut, "cut"}, {aCopy, "copy"}, {aPaste, "paste"}, {aDelete, "delete"}, {aSplit, "split"},
         {aFadeIn, "fadeIn"}, {aFadeOut, "fadeOut"}, {aZoomIn, "zoomIn"}, {aZoomOut, "zoomOut"}, {aZoomFit, "zoomFit"},
-        {aZoomSel, "zoomSel"}, {aTaller, "vzoomIn"}, {aShorter, "vzoomOut"}, {aVFit, "vzoomFit"}, {aHome, "start"}, {aEnd, "end"}, {aLoop, "loop"}, {aSettings, "settings"}, {aLearnSel, "learn"}, {aAddMarker, "marker"},
+        {aZoomSel, "zoomSel"}, {aTaller, "vzoomIn"}, {aShorter, "vzoomOut"}, {aVFit, "vzoomFit"}, {aHome, "start"}, {aEnd, "end"}, {aLoop, "loop"}, {aSettings, "settings"}, {aLearnSel, "learn"}, {aAddMarker, "marker"}, {aDeclick, "peak"}, {aExportSplit, "export"},
         {aMonoMix, "mono"}};
     for (const auto& [a, n] : icons)
         a->setIcon(Icons::make(QString::fromLatin1(n)));

@@ -28,6 +28,7 @@ struct EditState {
     ClipList clips;
     ChainParams params;
     MarkerList markers; // sorted by position
+    RepairsPtr repairs; // clicks taken out of the sources (null: none)
 };
 
 // Effect settings as JSON (project files and presets).
@@ -66,6 +67,11 @@ public:
     void applyParams(const QString& text, const ChainParams& params, int mergeKey = -1);
     const MarkerList& markers() const { return m_state.markers; }
     void applyMarkers(const QString& text, MarkerList markers, int mergeKey = -1);
+    // Repaired samples (click removal): replaces all of them, one undo step
+    const RepairsPtr& repairs() const { return m_state.repairs; }
+    void applyRepairs(const QString& text, const RepairsPtr& repairs);
+    // The project was opened with an audio file of another length: its repairs were left out.
+    bool repairsDropped() const { return m_repairsDropped; }
     QUndoStack* undoStack() { return &m_undo; }
 
     // Ready-made data for playback and export (rebuilt after each change).
@@ -103,6 +109,8 @@ private:
     FadeShape m_xShape = FadeShape::EqualPower;
     QString m_path;
     bool m_forcedModified = false;
+    std::map<int, int64_t> m_repairFrames; // length of each repaired source, from the project file
+    bool m_repairsDropped = false;
 };
 
 } // namespace tc

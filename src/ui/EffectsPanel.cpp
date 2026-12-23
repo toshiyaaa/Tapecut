@@ -593,7 +593,7 @@ void EffectsPanel::refresh()
     m_invM->setChecked(p.invertMono);
     m_invM->setEnabled(mono);
     m_channelNote->setText(mono ? tr("1CH: the two channels are made into one (see “How”). L / R polarity is applied before that.")
-                                : tr("2CH: left and right are kept. Use the buttons to turn a channel's polarity around."));
+                                : tr("2CH: L and R are each heard where their pan points (usually L left, R right). The buttons turn a channel's polarity around."));
     const bool learned = p.nrFftSize == nrFftSizeFor(m_project->rate()) && !p.nrProfile.empty();
     m_nrState->setText(learned ? tr("Noise profile: learned")
                                : tr("Noise profile: not learned yet. Select a part with only noise and press “Learn from selection”, or use “Find automatically”."));
@@ -603,7 +603,6 @@ void EffectsPanel::refresh()
 }
 
 void EffectsPanel::setDcState(const QString& text) { m_dcState->setText(text); }
-void EffectsPanel::setPeakState(const QString& text) { m_peakState->setText(text); }
 
 void EffectsPanel::setGainReduction(float gateDb, float compDb, float limDb, bool playing, float deEssDb, bool ditherSilent)
 {
@@ -668,6 +667,42 @@ QWidget* EffectsPanel::buildChannels()
     grid->addLayout(inv, 2, 1);
     grid->setColumnStretch(1, 1);
     plate->body()->addWidget(box, 1);
+
+    // Level of each channel, to even out L and R
+    plate->body()->addWidget(plateDivider(plate));
+    auto* trimL = knob(plate, tr("L level"), -12, 12, 0, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("Level of L"), 160, &ChainParams::trimLDb);
+    auto* trimR = knob(plate, tr("R level"), -12, 12, 0, Knob::Scale::Linear, 1, QStringLiteral("dB"), tr("Level of R"), 161, &ChainParams::trimRDb);
+    for (Knob* k : {trimL, trimR}) {
+        k->setBipolar(true);
+        k->setToolTip(tr("Raises or lowers this channel alone, to even out L and R (Shift: fine, double-click: 0 dB)"));
+    }
+    // Pan of each, under its level: not linked
+    auto* panL = knob(plate, tr("L pan"), -100, 100, -100, Knob::Scale::Linear, 0, QString(), tr("Pan of L"), 162, &ChainParams::panL);
+    auto* panR = knob(plate, tr("R pan"), -100, 100, 100, Knob::Scale::Linear, 0, QString(), tr("Pan of R"), 163, &ChainParams::panR);
+    for (Knob* k : {panL, panR}) {
+        k->setBipolar(true);
+        k->setFormat([](double v) {
+            const int n = int(std::lround(v));
+            return n == 0 ? QStringLiteral("C") : n < 0 ? QStringLiteral("L%1").arg(-n) : QStringLiteral("R%1").arg(n);
+        });
+        k->setToolTip(tr("Where this channel is heard, on its own: L100 left, C centre, R100 right. "
+                         "Double-click: back to its own side. Right-click: type −100 to 100. In 1CH both are in the centre."));
+    }
+    auto* levels = new QGridLayout;
+    levels->setSpacing(4);
+    levels->addWidget(trimL, 0, 0);
+    levels->addWidget(trimR, 0, 1);
+    levels->addWidget(panL, 1, 0);
+    levels->addWidget(panR, 1, 1);
+    plate->body()->addLayout(levels);
+    m_refreshers.push_back([this, panL, panR]() { // the 2CH settings are kept and come back with 2CH
+        const bool stereo = m_project->params().outChannels == 2;
+        for (Knob* k : {panL, panR}) {
+            k->setEnabled(stereo);
+            if (!stereo)
+                k->setValue(0);
+        }
+    });
 
     // DC notch: first in the chain, before the channel stage
     auto* dc = new Faceplate(tr("DC notch"), w);
@@ -925,17 +960,6 @@ QWidget* EffectsPanel::buildComp()
     m_compGraph->setToolTip(tr("Input level (across) and output level (up), in dB"));
     b->addWidget(m_compGraph, 0, Qt::AlignVCenter);
     lay->addWidget(plate);
-    auto* peakRow = new QHBoxLayout;
-    peakRow->setSpacing(10);
-    auto* peakBtn = new QPushButton(Icons::make(QStringLiteral("peak")), tr("Find momentary peaks and set up"), w);
-    peakBtn->setToolTip(tr("Finds short, sudden peaks (a knock, a burst of a laugh, a plosive) in the selection or the whole program, "
-                           "and sets the compressor to catch only them."));
-    peakRow->addWidget(peakBtn);
-    m_peakState = Theme::makeLabel(QString(), "muted", w);
-    m_peakState->setWordWrap(true);
-    peakRow->addWidget(m_peakState, 1);
-    lay->addLayout(peakRow);
-    connect(peakBtn, &QPushButton::clicked, this, &EffectsPanel::peakCompRequested);
     lay->addStretch();
     m_refreshers.push_back([this, makeup]() { makeup->setEnabled(!m_project->params().compAutoMakeup); });
     return pg;

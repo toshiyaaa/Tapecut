@@ -297,7 +297,7 @@ void gainRange(ClipList& clips, int64_t a, int64_t b, double addDb)
 
 // ---------------------------------------------------------------- RenderPlan
 
-RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShape crossfadeShape)
+RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShape crossfadeShape, const RepairsPtr& repairs)
     : m_xShape(crossfadeShape)
 {
     int64_t t = 0;
@@ -308,6 +308,9 @@ RenderPlan::RenderPlan(const ClipList& clips, const SourceMap& sources, FadeShap
         auto found = sources.find(c.source);
         if (c.source >= 0 && found != sources.end())
             it.src = found->second;
+        if (it.src && repairs)
+            if (const auto rep = repairs->find(c.source); rep != repairs->end())
+                it.repairs = rep->second;
         it.sourceId = c.source;
         it.missing = c.source >= 0 && !it.src;
         it.start = t;
@@ -405,6 +408,20 @@ void RenderPlan::render(int64_t pos, int frames, float* L, float* R) const
                 L[o] += v;
                 R[o] += v;
             }
+        }
+        // Repaired samples: the difference to the source is added
+        for (int c = 0; it.repairs && c < ch; ++c) {
+            const auto& list = it.repairs->ch[c];
+            const int64_t s0 = it.srcStart + (from - it.start), s1 = std::min(s.frames, it.srcStart + (to - it.start));
+            for (size_t k = it.repairs->firstAfter(c, s0); k < list.size() && list[k].start < s1; ++k)
+                for (int64_t sf = std::max<int64_t>({0, s0, list[k].start}); sf < std::min(s1, list[k].end()); ++sf) {
+                    const int64_t t = it.start + (sf - it.srcStart);
+                    const float g = (t >= plainFrom && t < plainTo) ? gain : float(gainAt(int(i), t));
+                    const float v = (list[k].samples[size_t(sf - list[k].start)] - d[sf * ch + c]) * g;
+                    const size_t o = size_t(t - pos);
+                    if (c == 0) L[o] += v;
+                    if (c == 1 || ch == 1) R[o] += v;
+                }
         }
     }
 }

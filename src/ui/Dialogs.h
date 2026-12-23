@@ -5,8 +5,11 @@
 #include "../core/AudioFile.h"
 #include "../core/Exporter.h"
 #include "../core/Project.h"
+#include "../dsp/Declick.h"
 
 #include <QDialog>
+
+#include <set>
 
 class QButtonGroup;
 class QCheckBox;
@@ -15,7 +18,9 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QRadioButton;
+class QSlider;
 class QSpinBox;
+class QTreeWidget;
 
 namespace tc {
 
@@ -60,7 +65,8 @@ private:
 class ExportDialog : public QDialog {
     Q_OBJECT
 public:
-    ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName);
+    ExportDialog(QWidget* parent, const Project& project, bool hasSelection, const QString& suggestedName,
+                 bool splitChannels = false); // splitChannels: L and R as two mono files (name_L, name_R)
     bool selectionOnly() const;
     std::vector<ExportTarget> targets() const; // with full paths
     void accept() override;
@@ -68,6 +74,7 @@ public:
 private:
     void updateState();
     const Project& m_project;
+    bool m_split;
     QRadioButton* m_all;
     QRadioButton* m_sel;
     QLineEdit* m_folder;
@@ -138,6 +145,37 @@ private:
     QDoubleSpinBox* m_target;
     QLabel* m_result;
     QCheckBox* m_limit;
+};
+
+// ---- Click removal: what was found, which of it to take out
+// Clicks at the same moment (L and R) are one place. Each entry: indices into `clicks`, sorted by time.
+std::vector<std::vector<size_t>> groupClicks(const std::vector<Click>& clicks, int rate);
+bool clickWanted(const Click& c, int sensitivity, double maxMs, int rate);
+
+class DeclickDialog : public QDialog {
+    Q_OBJECT
+public:
+    DeclickDialog(const std::vector<Click>& clicks, int rate, QWidget* parent);
+    std::vector<Click> chosen() const;    // ticked ones
+    std::vector<int64_t> marks() const;   // their timeline frames, one per place
+    int placeCount() const { return int(m_rows.size()); }
+
+signals:
+    void marksChanged(const std::vector<int64_t>& at);
+    void showRequested(qint64 at);
+
+private:
+    void rebuild();
+    void updateCount();
+    std::vector<Click> m_clicks;
+    int m_rate;
+    std::vector<std::vector<size_t>> m_rows; // places shown in the list
+    std::set<size_t> m_off;                  // unticked (first click of the place)
+    QSlider* m_sens;
+    QLabel* m_sensText;
+    QDoubleSpinBox* m_maxMs;
+    QTreeWidget* m_list;
+    QLabel* m_count;
 };
 
 void showAbout(QWidget* parent);

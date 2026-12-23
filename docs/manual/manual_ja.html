@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><title>Tapecut ユーザーマニュアル</title><link rel="stylesheet" href="manual.css"></head><body>
-<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>ユーザーマニュアル</p><p>バージョン 1.2</p></div></div>
+<div class="cover"><img src="../../res/tapecut.svg" alt=""><div><h1>Tapecut</h1><p>ユーザーマニュアル</p><p>バージョン 1.3</p></div></div>
 
 <h2>目次</h2>
 <ol class="toc"><li><a href="#s1">Tapecut でできること</a></li><li><a href="#s2">必要なもの・導入</a></li><li><a href="#s3">画面の見方</a></li><li><a href="#s4">プロジェクトと取り込み</a></li><li><a href="#s5">メディアエクスプローラー</a></li><li><a href="#s6">再生と移動</a></li><li><a href="#s7">範囲を選ぶ</a></li><li><a href="#s8">編集する</a></li><li><a href="#s9">つなぎ目とフェード</a></li><li><a href="#s10">波形の拡大</a></li><li><a href="#s11">マーカー</a></li><li><a href="#s12">チャンネルと位相反転</a></li><li><a href="#s13">エフェクトの操作</a></li><li><a href="#s14">ノイズ除去</a></li><li><a href="#s15">ゲート</a></li><li><a href="#s16">EQ（イコライザー）</a></li><li><a href="#s17">ディエッサー</a></li><li><a href="#s18">コンプレッサー</a></li><li><a href="#s19">出力とリミッター</a></li><li><a href="#s20">メーター</a></li><li><a href="#s21">書き出し</a></li><li><a href="#s22">保存とプロジェクトファイル</a></li><li><a href="#s23">設定</a></li><li><a href="#s24">ショートカットキー</a></li><li><a href="#s25">困ったとき</a></li><li><a href="#s26">ライセンスとお問い合わせ</a></li></ol>
@@ -10,8 +10,9 @@
 <ul>
 <li><b>非破壊編集</b>：元の音声ファイルは書き換えません。編集の内容はプロジェクトファイル（<code>.tapecut</code>）に保存し、何段でも元に戻せます。</li>
 <li><b>つなぎ目が自然</b>：範囲を削除・貼り付けすると、つなぎ目に自動でクロスフェードをかけて「プツッ」という音を防ぎます。</li>
-<li><b>音の調整</b>：DC ノッチ・ノイズ除去・ゲート・6 バンド EQ・ディエッサー・コンプレッサー（一瞬のピークを見つけて自動設定）・リミッター・ディザー除去。アナログ機器のようなつまみとメーターで操作します。</li>
+<li><b>音の調整</b>：DC ノッチ・ノイズ除去・ゲート・6 バンド EQ・ディエッサー・コンプレッサー・リミッター・ディザー除去。アナログ機器のようなつまみとメーターで操作します。</li>
 <li><b>ノーマライズ</b>：ピークを −1 dBFS に合わせるほか、平均の音量（ラウドネス LUFS か RMS）を放送・配信などの目標に合わせられます。</li>
+<li><b>クリックノイズの除去</b>：「プチッ」という針のような電気的ノイズを探し、前後の波形から描き直して取り除きます。</li>
 <li><b>マーカー</b>：聞きながら K キーで目印を付け、名前を付けて一覧からすぐに移動できます。</li>
 <li><b>メディアエクスプローラー</b>：フォルダーの音声ファイルを一覧し、試聴してから取り込めます。</li>
 <li><b>プリセット</b>：エフェクトの設定に名前を付けて保存し、ほかの録音でも呼び出せます。</li>
@@ -89,7 +90,7 @@
 <li><kbd>Ctrl</kbd>＋<kbd>A</kbd> ですべて選択、<kbd>Esc</kbd> で選択を外します。</li></ul>
 
 <h2 id="s8">8. 編集する</h2>
-<p>編集は元に戻せます（<kbd>Ctrl</kbd>＋<kbd>Z</kbd>、やり直しは <kbd>Ctrl</kbd>＋<kbd>Y</kbd>）。波形の上で右クリックすると、よく使う編集のメニューが出ます。</p>
+<p>編集は元に戻せます（<kbd>Ctrl</kbd>＋<kbd>Z</kbd>、やり直しは <kbd>Ctrl</kbd>＋<kbd>Y</kbd>）。波形の上で右クリックすると、よく使う編集のメニューが出ます。フェード・ゲイン・ノーマライズ・クリックノイズの除去は「プロセッシング」メニューに、それ以外は「編集」メニューにあります。</p>
 <table class="wrap">
 <tr><th>操作</th><th>キー</th><th>内容</th></tr>
 <tr><td>削除</td><td><kbd>Delete</kbd>／<kbd>Backspace</kbd></td><td>選択範囲を消して、後ろを詰めます。つなぎ目には自動で処理がかかります（<a href="#s9">9 章</a>）。</td></tr>
@@ -100,15 +101,25 @@
 <tr><td>分割</td><td><kbd>S</kbd></td><td>カーソルの位置でクリップを 2 つに分けます。音は変わりません。</td></tr>
 <tr><td>クリップのゲイン</td><td><kbd>Ctrl</kbd>＋<kbd>G</kbd></td><td>選択範囲（選んでいないときは全体）の音量を −48〜＋24 dB で上げ下げします。</td></tr>
 <tr><td>ノーマライズ（ピーク）</td><td><kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>N</kbd></td><td>選択範囲（または全体）のいちばん大きい音が −1 dBFS になるよう音量を合わせます。エフェクトをかける前の音で計ります。</td></tr>
-<tr><td>ノーマライズ（平均）</td><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>N</kbd></td><td>選択範囲（または全体）の平均の音量を、目標の値に合わせます（下の説明）。</td></tr></table>
+<tr><td>ノーマライズ（平均）</td><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>N</kbd></td><td>選択範囲（または全体）の平均の音量を、目標の値に合わせます（下の説明）。</td></tr>
+<tr><td>クリックノイズを除去</td><td><kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>K</kbd></td><td>選択範囲（または全体）から「プチッ」という針のようなノイズを探し、波形から取り除きます（下の説明）。</td></tr></table>
 <h3>ノーマライズ（平均）</h3>
 <figure><img src="images/normalize_ja.png" alt=""><figcaption>「平均の音量にノーマライズ」。いまの値と、合わせたあとのピークが表示されます</figcaption></figure>
-<p>録音ごとに大きさがばらばらなとき、聞いたときの大きさをそろえます。「編集」→「ノーマライズ（平均）…」で、まず選択範囲（または全体）の音量をエフェクトの前で測り、いまの値を表示します。</p>
+<p>録音ごとに大きさがばらばらなとき、聞いたときの大きさをそろえます。「プロセッシング」→「ノーマライズ（平均）…」で、まず選択範囲（または全体）の音量をエフェクトの前で測り、いまの値を表示します。</p>
 <table class="wrap">
 <tr><td>測り方</td><td><b>ラウドネス（LUFS）</b>は耳で聞いた大きさに近い測り方で、放送や配信の基準に使われます（ふつうはこちら）。<b>RMS</b> は波形の平均です。</td></tr>
 <tr><td>目標</td><td>合わせたい値。「よく使う値」のボタンで、放送 −24（日本）・−23（EBU）、ポッドキャスト −16、配信 −14 LUFS を選べます。</td></tr>
 <tr><td>変化</td><td>上げ下げする量と、そのときのピーク。ピークがリミッターの上限を超えるときは知らせ、「リミッターをオンにして…」を選ぶと、いっしょにリミッターをオンにします。</td></tr></table>
 <p>変化はクリップのゲインとしてかかり、1 回の <kbd>Ctrl</kbd>＋<kbd>Z</kbd> で元に戻せます。</p>
+<h3>クリックノイズの除去</h3>
+<p>電気的な「プチッ」「パチッ」というノイズは、拡大すると、まわりの波とつながらない針のような形をしています。「プロセッシング」→「クリックノイズを除去…」（<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>K</kbd>）は、そのごく短い部分（多くは数サンプル〜数 ms）だけを、前後の音から計算した波形で描き直します。音量を下げるのではないので、まわりの音は変わりません。</p>
+<figure><img src="images/click_ja.png" alt=""><figcaption>除去の前（上）と後（下）。赤い印が見つかった場所です</figcaption></figure>
+<figure><img src="images/declick_ja.png" alt=""><figcaption>「クリックノイズを除去」。見つかった場所の一覧</figcaption></figure>
+<table class="wrap">
+<tr><td>感度</td><td>上げるほど小さなクリックまで見つけます。ふつうは 5。取り残しがあれば上げ、必要な音まで見つけるときは下げます。</td></tr>
+<tr><td>クリックの長さ（最大）</td><td>これより長いものには触りません。ふつうは 5 ms のままで構いません。</td></tr>
+<tr><td>一覧</td><td>行を選ぶと、その場所を波形で大きく表示します。残したいものはチェックを外します。</td></tr></table>
+<p>机をたたく音や打楽器のように、鳴ったあとに響きが続く音は残します。元の音声ファイルは変わりません。直した内容はプロジェクトに保存され、あとからでも「編集」→「元の波形に戻す（クリック除去の取り消し）」で、選択範囲（または全体）を元に戻せます。同じ音声の同じ部分を複製して使っているときは、どちらも直ります。</p>
 
 <h2 id="s9">9. つなぎ目とフェード</h2>
 <h3>つなぎ目の処理</h3>
@@ -123,7 +134,7 @@
 <li>範囲を選んでいないときは、クリップの始めからカーソルまで（イン）、カーソルからクリップの終わりまで（アウト）にかかります。</li>
 <li>クリップの上端の角にある小さな四角をドラッグしても付けられます。</li>
 <li>フェードの上で右クリックすると、カーブ（直線・等パワー・速い・ゆっくり・S 字）を変えられます。新しいフェードのカーブは「設定」で決めます。</li>
-<li>「編集」→「選択範囲のフェードを消す」で、フェードを外せます。</li></ul>
+<li>「プロセッシング」→「選択範囲のフェードを消す」で、フェードを外せます。</li></ul>
 
 <h2 id="s10">10. 波形の拡大</h2>
 <h3>横（時間）</h3>
@@ -164,6 +175,15 @@
 <li><kbd>M</kbd> キーで 2CH と 1CH を切り替えられます。この設定は書き出しにもそのまま使われます。</li></ul>
 <h3>位相反転</h3>
 <p>波形の上下を逆さにします。単独では聞こえ方は変わりませんが、2 本のマイクで同じ音を録ったとき、片方の配線やマイクの向きで逆になっていると、混ぜたときに音が薄くなったり低音が消えたりします。メーターの「位相」がマイナス（赤）になるとき、1CH にすると音が細くなるときは、「L を反転」か「R を反転」を試してください。位相がプラスに戻れば直っています。「1CH を反転」は、まとめたあとの音を反転します。</p>
+<h3>L・R のレベル</h3>
+<p>「L レベル」「R レベル」のつまみで、左右の音量を別々に ±12 dB の範囲で調整し、左右の音量差をそろえます（0.1 dB 単位、<kbd>Shift</kbd> を押しながらで細かく、ダブルクリックで 0 dB）。波形の高さにもすぐ反映されます。1CH のときは、まとめる前の左右のバランスになります。</p>
+<h3>L・R のパン</h3>
+<p>レベルの下の<b>L パン</b>・<b>R パン</b>で、L と R がどこから聞こえるかを別々に決めます（左右は連動しません）。L100 がいちばん左、C が中央、R100 がいちばん右です。</p>
+<ul>
+<li><b>2CH</b>：初期値は L が左（L100）、R が右（R100）で、録音のままです。2 人の声が左右に分かれているときは、どちらも C に寄せると両方の耳から聞こえます。</li>
+<li><b>1CH</b>：左右がないので、どちらも中央（C）になり、動かせません。2CH に戻すと、前の設定に戻ります。</li>
+</ul>
+<p>中央では左右それぞれ −3 dB になり、動かしても聞こえる大きさがほぼ変わりません。同じ音が入った L と R を両方とも中央にすると約 3 dB 大きくなるので、メーターを確かめてください。L と R を別々のファイルに書き出すときは、パンは使いません。</p>
 <h3>DC ノッチ</h3>
 <p>録音機器のくせで、波形全体が 0 の線から上か下にずれていることがあります（DC オフセット）。耳には聞こえませんが、編集の継ぎ目で「プツッ」と鳴ったり、上下どちらかだけ早く上限に当たったりします。「チャンネル」タブの右の <b>DC ノッチ</b>は、エフェクトの<b>いちばん最初</b>で、このずれだけを取り除きます。</p>
 <table class="wrap">
@@ -244,12 +264,6 @@
 <tr><td>メイクアップ</td><td>抑えて小さくなったぶん、全体を持ち上げます。<b>自動</b>が点いているときは自動で計算します。</td></tr></table>
 <p><b>GAIN REDUCTION</b>（ゲインリダクション）の針は、いま何 dB 抑えているかを示します。針は右の 0 で止まっていて、抑えると左へ振れます。声なら、大きいところで 3〜6 dB 振れるくらいが自然です。右のグラフは、入力（横）と出力（縦）の関係です。</p>
 <div class="tip">合わせ方：レシオ 3、アタック 10 ms、リリース 150 ms から始め、針が 3〜6 dB 振れるまでスレッショルドを下げます。</div>
-<h3>一瞬のピークを見つけて自動設定</h3>
-<p>パネルの下の「一瞬のピークを見つけて設定」（「エフェクト」メニューにもあります）を押すと、選択範囲（なければ全体）から、まわりより急に大きい短い音（机をたたく音、笑い声の頭、マイクに息が当たった音など）を探します。見つかった場所は波形に<b>赤い印</b>で示し、コンプレッサーをその音だけにかかるように設定します。</p>
-<ul><li>スレッショルド：ふだんの音のピークのすぐ上</li>
-<li>レシオ：いちばん大きいピークがスレッショルドの 3 dB 上に収まる強さ</li>
-<li>アタック 0.5 ms、リリース 80 ms、ニー 2 dB、メイクアップ 0 dB</li></ul>
-<p>結果はボタンの右に表示されます。設定はつまみに入るだけなので、聞きながら手で直せます（<kbd>Ctrl</kbd>＋<kbd>Z</kbd> で元に戻せます）。赤い印は、波形を編集すると消えます。</p>
 
 <h2 id="s19">19. 出力とリミッター</h2>
 <figure><img src="images/fx_limiter_ja.png" alt=""><figcaption>「リミッター・出力」タブ</figcaption></figure>
@@ -287,6 +301,8 @@
 <li><b>ディザー</b>：16・24 ビットに減らすとき、ごく小さなノイズを加えて小さい音のざらつきを防ぎます。ふつうはオンのままにします。</li>
 <li><b>MP3</b>：44.1 kHz か 48 kHz で書き出します。固定ビットレートは 192〜320 kbps、可変ビットレートは V0〜V2 が高音質です。</li></ul>
 <p>エフェクトはすべてかかった音で書き出します（<kbd>Ctrl</kbd>＋<kbd>B</kbd> のバイパスは再生のときだけです）。チャンネルはプロジェクトの設定（2CH／1CH）のとおりです。書き出しは CPU の全コアで分担して処理するので、再生よりずっと速く終わります。</p>
+<h3>L と R を別々のモノラルファイルに分ける</h3>
+<p>「チャンネル」→「L と R を別々のモノラルファイルに書き出す…」（<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd>）は、ステレオの左と右を、それぞれ 1CH のファイルとして書き出します。名前の後ろに「_L」「_R」が付きます。形式や範囲の選び方は、ふつうの書き出しと同じです。</p>
 
 <h2 id="s22">22. 保存とプロジェクトファイル</h2>
 <ul><li>「ファイル」→「プロジェクトを保存」（<kbd>Ctrl</kbd>＋<kbd>S</kbd>）、「名前を付けてプロジェクトを保存…」（<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>S</kbd>）。最近使ったプロジェクトは「ファイル」→「最近使ったプロジェクト」から開けます。</li>
@@ -313,10 +329,10 @@
 <tr><th>再生</th><td><kbd>Space</kbd> 再生／停止、<kbd>Enter</kbd> 選択の始めから、<kbd>Shift</kbd>＋<kbd>Space</kbd> 最後まで、<kbd>P</kbd> カーソルの前後、<kbd>L</kbd> くり返し、<kbd>Ctrl</kbd>＋<kbd>B</kbd> エフェクトなしで聞く</td></tr>
 <tr><th>移動</th><td><kbd>Home</kbd>／<kbd>End</kbd>、<kbd>←</kbd>／<kbd>→</kbd> 1 秒、<kbd>Alt</kbd>＋<kbd>←</kbd>／<kbd>→</kbd> 10 ms、<kbd>Ctrl</kbd>＋<kbd>←</kbd>／<kbd>→</kbd> つなぎ目、<kbd>[</kbd>／<kbd>]</kbd> 選択の始め／終わり、<kbd>PageUp</kbd>／<kbd>PageDown</kbd></td></tr>
 <tr><th>選択</th><td><kbd>I</kbd>／<kbd>O</kbd> 始め／終わり、<kbd>Shift</kbd>＋<kbd>←</kbd>／<kbd>→</kbd>、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>←</kbd>／<kbd>→</kbd>、<kbd>Shift</kbd>＋<kbd>Home</kbd>／<kbd>End</kbd>、<kbd>Ctrl</kbd>＋<kbd>A</kbd>、<kbd>Esc</kbd></td></tr>
-<tr><th>編集</th><td><kbd>Delete</kbd>、<kbd>Ctrl</kbd>＋<kbd>X</kbd>／<kbd>C</kbd>／<kbd>V</kbd>、<kbd>Ctrl</kbd>＋<kbd>D</kbd> 複製、<kbd>Ctrl</kbd>＋<kbd>L</kbd> 無音、<kbd>Ctrl</kbd>＋<kbd>T</kbd> 選択範囲だけ残す、<kbd>S</kbd> 分割、<kbd>F</kbd>／<kbd>G</kbd> フェードイン／アウト、<kbd>X</kbd> クロスフェード、<kbd>Ctrl</kbd>＋<kbd>G</kbd> ゲイン、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>N</kbd> ノーマライズ（ピーク）、<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>N</kbd> ノーマライズ（平均）、<kbd>Ctrl</kbd>＋<kbd>Z</kbd>／<kbd>Y</kbd></td></tr>
+<tr><th>編集</th><td><kbd>Delete</kbd>、<kbd>Ctrl</kbd>＋<kbd>X</kbd>／<kbd>C</kbd>／<kbd>V</kbd>、<kbd>Ctrl</kbd>＋<kbd>D</kbd> 複製、<kbd>Ctrl</kbd>＋<kbd>L</kbd> 無音、<kbd>Ctrl</kbd>＋<kbd>T</kbd> 選択範囲だけ残す、<kbd>S</kbd> 分割、<kbd>F</kbd>／<kbd>G</kbd> フェードイン／アウト、<kbd>X</kbd> クロスフェード、<kbd>Ctrl</kbd>＋<kbd>G</kbd> ゲイン、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>N</kbd> ノーマライズ（ピーク）、<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>N</kbd> ノーマライズ（平均）、<kbd>Ctrl</kbd>＋<kbd>Alt</kbd>＋<kbd>K</kbd> クリックノイズを除去、<kbd>Ctrl</kbd>＋<kbd>Z</kbd>／<kbd>Y</kbd></td></tr>
 <tr><th>マーカー</th><td><kbd>K</kbd> 追加、<kbd>,</kbd>／<kbd>.</kbd> 前／次のマーカー、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>K</kbd> マーカー一覧（一覧では <kbd>F2</kbd> 名前の変更、<kbd>Delete</kbd> 削除、<kbd>Enter</kbd> 再生）</td></tr>
 <tr><th>表示</th><td><kbd>↑</kbd>／<kbd>↓</kbd> 横の拡大、<kbd>Ctrl</kbd>＋<kbd>9</kbd>／<kbd>0</kbd> 選択範囲／全体、<kbd>Ctrl</kbd>＋<kbd>↑</kbd>／<kbd>↓</kbd> 縦の拡大、<kbd>Ctrl</kbd>＋<kbd>8</kbd>／<kbd>7</kbd> 縦を合わせる／戻す、<kbd>R</kbd> メーターのリセット、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>B</kbd> 右のパネル、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>M</kbd> メディアエクスプローラー（一覧では <kbd>Space</kbd> 試聴）</td></tr>
-<tr><th>そのほか</th><td><kbd>M</kbd> 1CH／2CH、<kbd>Alt</kbd>＋<kbd>1</kbd>〜<kbd>7</kbd> エフェクトのタブ、<kbd>Ctrl</kbd>＋<kbd>N</kbd>／<kbd>O</kbd>／<kbd>S</kbd>、<kbd>Ctrl</kbd>＋<kbd>I</kbd> 取り込み、<kbd>Ctrl</kbd>＋<kbd>E</kbd> 書き出し、<kbd>Ctrl</kbd>＋<kbd>,</kbd> 設定、<kbd>Shift</kbd>＋<kbd>F1</kbd> はじめに</td></tr></table>
+<tr><th>そのほか</th><td><kbd>M</kbd> 1CH／2CH、<kbd>Alt</kbd>＋<kbd>1</kbd>〜<kbd>7</kbd> エフェクトのタブ、<kbd>Ctrl</kbd>＋<kbd>N</kbd>／<kbd>O</kbd>／<kbd>S</kbd>、<kbd>Ctrl</kbd>＋<kbd>I</kbd> 取り込み、<kbd>Ctrl</kbd>＋<kbd>E</kbd> 書き出し、<kbd>Ctrl</kbd>＋<kbd>Shift</kbd>＋<kbd>E</kbd> L・R を別々に書き出し、<kbd>Ctrl</kbd>＋<kbd>,</kbd> 設定、<kbd>Shift</kbd>＋<kbd>F1</kbd> はじめに</td></tr></table>
 
 <h2 id="s25">25. 困ったとき</h2>
 <table class="wrap">

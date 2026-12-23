@@ -496,10 +496,12 @@ void WaveformView::paintEvent(QPaintEvent*)
             std::vector<float> L(size_t(std::max<int64_t>(1, b - a))), R(L.size());
             plan->render(a, int(b - a), L.data(), R.data());
             const ChainParams& prm = m_project->params();
+            const ChainParams::Matrix stage = prm.channelMatrix();
             QPainterPath path;
             for (int64_t t = a; t < b; ++t) {
                 float v;
-                float lv = L[size_t(t - a)] * (prm.invertL ? -1.f : 1.f), rv = R[size_t(t - a)] * (prm.invertR ? -1.f : 1.f);
+                float lv = L[size_t(t - a)], rv = R[size_t(t - a)];
+                stage.apply(lv, rv);
                 if (nl == 1) {
                     v = prm.monoMode == MonoMode::Mix ? 0.5f * (lv + rv) : prm.monoMode == MonoMode::Left ? lv : rv;
                     if (prm.invertMono) v = -v;
@@ -543,7 +545,7 @@ void WaveformView::paintEvent(QPaintEvent*)
     }
 
     drawClips(p, lanes);
-    drawPeakHints(p, lanes);
+    drawClickMarks(p, lanes);
     drawMarkers(p, lanes);
 
     // Selection edges
@@ -585,26 +587,26 @@ int WaveformView::markerAt(int x) const
     return best;
 }
 
-void WaveformView::setPeakHints(std::vector<int64_t> at)
+void WaveformView::setClickMarks(std::vector<int64_t> at)
 {
-    m_peakHints = std::move(at);
-    m_peakHintClips = m_project->clips();
+    m_clickMarks = std::move(at);
+    m_clickMarkClips = m_project->clips();
     update();
 }
 
-void WaveformView::drawPeakHints(QPainter& p, const QRect& lanes)
+void WaveformView::drawClickMarks(QPainter& p, const QRect& lanes)
 {
-    if (m_peakHints.empty())
+    if (m_clickMarks.empty())
         return;
-    if (!(m_project->clips() == m_peakHintClips)) { // edited: the places no longer hold
-        m_peakHints.clear();
+    if (!(m_project->clips() == m_clickMarkClips)) { // edited: the places no longer hold
+        m_clickMarks.clear();
         return;
     }
     const QColor c(0xFF, 0x4A, 0x3A);
     QColor line = c;
     line.setAlpha(110);
     int lastX = -100;
-    for (int64_t t : m_peakHints) {
+    for (int64_t t : m_clickMarks) {
         const int x = xOf(double(t));
         if (x < -6 || x > width() + 6 || x == lastX)
             continue;

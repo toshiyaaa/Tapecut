@@ -68,6 +68,16 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
         p->deListen = false;
         job.params = p;
     }
+    // Files of one channel are taken from the stereo program, also when the project is set to 1CH.
+    const bool split = std::any_of(job.targets.begin(), job.targets.end(), [](const ExportTarget& t) { return t.only >= 0; });
+    // Pan would mix the two into each other, so it is not used here.
+    if (split && job.params) {
+        auto p = std::make_shared<ChainParams>(*job.params);
+        p->outChannels = 2;
+        p->panL = -100;
+        p->panR = 100;
+        job.params = p;
+    }
     ExportResult result;
     QElapsedTimer timer;
     timer.start();
@@ -92,7 +102,8 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
     for (const ExportTarget& t : job.targets) {
         auto o = std::make_unique<Out>();
         o->target = t;
-        o->target.format.channels = outCh;
+        const int fileCh = t.only >= 0 ? 1 : outCh;
+        o->target.format.channels = fileCh;
         o->target.format.keepSilence = job.params->drOn; // dither removal: no dither on digital silence
         QString err;
         o->writer = createWriter(t.path, o->target.format, &err);
@@ -102,7 +113,7 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
             return result;
         }
         if (o->target.format.sampleRate != rate)
-            o->resampler = std::make_unique<Resampler>(outCh, rate, o->target.format.sampleRate);
+            o->resampler = std::make_unique<Resampler>(fileCh, rate, o->target.format.sampleRate);
         outs.push_back(std::move(o));
     }
 
@@ -158,7 +169,8 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
     };
 
     auto writerLoop = [&](Out* o) {
-        std::vector<float> res;
+        std::vector<float> res, one;
+        const int fileCh = o->target.only >= 0 ? 1 : outCh;
         while (true) {
             std::shared_ptr<const std::vector<float>> seg;
             {
@@ -170,13 +182,20 @@ ExportResult runExport(const ExportJob& jobIn, const std::function<void(double)>
             }
             const int64_t frames = int64_t(seg->size()) / outCh;
             const bool last = o->next + 1 == segments;
+            const float* data = seg->data();
+            if (o->target.only >= 0 && outCh == 2) { // one of the two channels
+                one.resize(size_t(frames));
+                for (int64_t i = 0; i < frames; ++i)
+                    one[size_t(i)] = data[i * 2 + (o->target.only == 1 ? 1 : 0)];
+                data = one.data();
+            }
             bool ok;
             if (o->resampler) {
                 res.clear();
-                o->resampler->process(seg->data(), frames, last, res);
-                ok = o->writer->write(res.data(), int64_t(res.size()) / outCh);
+                o->resampler->process(data, frames, last, res);
+                ok = o->writer->write(res.data(), int64_t(res.size()) / fileCh);
             } else {
-                ok = o->writer->write(seg->data(), frames);
+                ok = o->writer->write(data, frames);
             }
             {
                 std::lock_guard lock(mutex);

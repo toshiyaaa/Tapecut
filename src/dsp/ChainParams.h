@@ -4,6 +4,7 @@
 // Order: channels (polarity, mono) -> noise reduction -> gate -> EQ -> compressor -> master gain -> limiter
 
 #include <array>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -32,6 +33,41 @@ struct ChainParams {
     MonoMode monoMode = MonoMode::Mix;
     bool invertL = false, invertR = false; // before the mono mix (2CH)
     bool invertMono = false;               // 1CH
+    double trimLDb = 0.0, trimRDb = 0.0;   // level of L and R, with the polarity (before the mono mix)
+    // Polarity and level of L (0) or R (1) as one factor
+    float channelGain(int c) const
+    {
+        const double db = c == 0 ? trimLDb : trimRDb;
+        const float g = db == 0.0 ? 1.0f : float(std::pow(10.0, db / 20.0));
+        return (c == 0 ? invertL : invertR) ? -g : g;
+    }
+    // Pan of L and of R, each on its own: -100 left .. 0 centre .. +100 right (2CH only: 1CH has no sides,
+    // both are in the centre). Equal power: -3 dB on each side in the centre, unchanged at the ends.
+    double panL = -100.0, panR = 100.0;
+    // Polarity, level and pan together: left = ll * L + lr * R, right = rl * L + rr * R
+    struct Matrix {
+        float ll = 1, lr = 0, rl = 0, rr = 1;
+        bool straight() const { return lr == 0 && rl == 0; }
+        void apply(float& l, float& r) const
+        {
+            const float a = ll * l + lr * r, b = rl * l + rr * r;
+            l = a;
+            r = b;
+        }
+    };
+    Matrix channelMatrix() const
+    {
+        const float gL = channelGain(0), gR = channelGain(1);
+        if (outChannels == 1)
+            return {gL, 0, 0, gR};
+        const auto side = [](double pan, bool right) { // exact at the ends
+            if (pan <= -100.0) return right ? 0.0f : 1.0f;
+            if (pan >= 100.0) return right ? 1.0f : 0.0f;
+            const double a = (pan + 100.0) / 200.0 * 1.5707963267948966;
+            return float(right ? std::sin(a) : std::cos(a));
+        };
+        return {gL * side(panL, false), gR * side(panR, false), gL * side(panL, true), gR * side(panR, true)};
+    }
 
     // DC notch: removes a constant offset (0 Hz) before everything else
     bool dcOn = false;

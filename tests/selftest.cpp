@@ -8,12 +8,14 @@
 #include "core/Source.h"
 #include "core/Timeline.h"
 #include "dsp/Analysis.h"
+#include "dsp/Declick.h"
 #include "dsp/Chain.h"
 #include "dsp/Fft.h"
 
 #include <QCoreApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QJsonObject>
 
 #include <algorithm>
 #include <array>
@@ -500,29 +502,166 @@ int main(int argc, char** argv)
         check(std::abs(lv.lufs + 20.0) < 0.3 && std::abs(lv.dc[0] - 0.01) < 1e-4 && std::abs(lv.dc[1]) < 1e-4,
               "measured: -20 dBFS 1 kHz sine = -20 LUFS, DC of L 0.01 (LUFS)", lv.lufs);
 
-        // Momentary peaks: three 5 ms knocks over a steady tone are found; a long loud part is not
-        std::vector<float> knock(size_t(rate * 10 * 2));
-        for (size_t i = 0; i < knock.size(); i += 2) {
-            const size_t fr = i / 2;
-            double v = 0.1 * std::sin(2 * std::numbers::pi * 200 * double(fr) / rate);
-            if (fr >= size_t(rate * 6) && fr < size_t(rate * 7)) v *= 2.0; // a louder second: not a peak
-            for (double at : {2.0, 4.0, 8.5})
-                if (fr >= size_t(at * rate) && fr < size_t(at * rate) + 240)
-                    v += 0.7 * std::sin(2 * std::numbers::pi * 1500 * double(fr) / rate);
-            knock[i] = knock[i + 1] = float(v);
+        // Click removal: clicks of 1 .. 100 samples over a voice-like sound are found and the
+        // sound under them comes back; knocks, square waves and the start of a sound stay as they are.
+        const int64_t len = int64_t(rate) * 12;
+        std::vector<float> clean(size_t(len * 2)), dirty;
+        {
+            uint32_t seed = 7;
+            const auto rnd = [&seed]() { seed = seed * 1664525u + 1013904223u; return double(seed >> 8) / double(1 << 24) - 0.5; };
+            double y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+            for (int64_t i = 0; i < len; ++i) {
+                const double t = double(i) / rate;
+                // glottal-like pulses at about 120 Hz through two resonances, and a little breath
+                const double ph = std::fmod(120.0 * t + 0.8 * std::sin(3 * t), 1.0);
+                const double src = (ph < 0.02 ? 1.0 : 0.0) * (0.6 + 0.4 * std::sin(2 * t)) + 0.02 * rnd();
+                const double y = src + 1.93 * y1 - 0.94 * y2;
+                y2 = y1; y1 = y;
+                const double v = y + 1.80 * z1 - 0.90 * z2;
+                z2 = z1; z1 = v;
+                clean[size_t(i * 2)] = float(v * 0.0006);
+                clean[size_t(i * 2 + 1)] = float(0.05 * std::sin(2 * std::numbers::pi * 440 * t) + 0.002 * rnd());
+            }
+            dirty = clean;
+            const auto add = [&](double at, int c, int n, double h) {
+                for (int k = 0; k < n; ++k)
+                    dirty[size_t((int64_t(at * rate) + k) * 2 + c)] += float(h * (k % 3 == 1 ? -0.8 : 1.0) * (0.6 + rnd()));
+            };
+            add(1.0, 0, 1, 0.9); add(1.0, 1, 1, 0.9);
+            add(3.0, 0, 5, 0.8);
+            add(5.0, 1, 30, 0.6);
+            add(7.0, 0, 100, 0.7);
+            add(9.0, 1, 2, 0.1);
         }
-        const QString kpath = QDir(work).filePath(QStringLiteral("knocks.wav"));
-        writeFile(kpath, f, knock);
-        auto srcK = loadSource(kpath, rate, cache, {}, &err);
-        SourceMap kMap{{1, srcK}};
-        RenderPlan kplan(ClipList{Clip{1, 0, srcK ? srcK->frames : 0}}, kMap, FadeShape::EqualPower);
-        const BlockLevels bl = scanBlocks(kplan, ChainParams{}, rate, 0, kplan.length());
-        const PeakFind pf = findPeaks(bl, 10.0);
-        bool near = pf.at.size() == 3;
-        for (size_t k = 0; near && k < 3; ++k)
-            near = std::abs(double(pf.at[k]) / rate - std::array<double, 3>{2.0, 4.0, 8.5}[k]) < 0.01;
-        check(near && pf.thresholdDb > -20.0 && pf.thresholdDb < -6.0, "momentary peaks: 3 knocks found, threshold above the tone (dB)", pf.thresholdDb);
-        std::printf("      peaks %zu, threshold %.1f dB, loudest %.1f dB\n", pf.at.size(), pf.thresholdDb, pf.loudestDb);
+        const auto load = [&](const char* name, const std::vector<float>& x) {
+            const QString path = QDir(work).filePath(QLatin1String(name));
+            writeFile(path, f, x);
+            return loadSource(path, rate, cache, {}, &err);
+        };
+        auto srcC = load("clicks.wav", dirty);
+        SourceMap cMap{{1, srcC}};
+        const ClipList cClips{Clip{1, 0, len}};
+        RenderPlan cplan(cClips, cMap, FadeShape::EqualPower);
+        auto found = findClicks(cplan, rate, 0, len);
+        for (const Click& c : found)
+            std::printf("      click %.4f s ch%d  %zu samples  %.1f dBFS  score %.1f dB\n", double(c.at) / rate, c.patch.channel, c.patch.samples.size(), c.levelDb, c.scoreDb);
+        std::erase_if(found, [](const Click& c) { return c.scoreDb < clickScoreFor(5); });
+        check(found.size() == 6, "clicks: all 6 found at the standard sensitivity, nothing else", double(found.size()));
+        std::map<int, std::vector<RepairPatch>> patches;
+        for (const Click& c : found)
+            patches[c.source].push_back(c.patch);
+        const RepairsPtr rep = addRepairs(nullptr, cMap, patches);
+        RenderPlan fixedPlan(cClips, cMap, FadeShape::EqualPower, rep);
+        std::vector<float> fl(static_cast<size_t>(len)), fr(static_cast<size_t>(len));
+        fixedPlan.render(0, int(len), fl.data(), fr.data());
+        double worst = 0, cleanTop = 0, fixedTop = 0;
+        for (int64_t i = 0; i < len; ++i) {
+            if (i / rate == 7) // the 2 ms one is looked at below
+                continue;
+            worst = std::max({worst, double(std::abs(fl[size_t(i)] - clean[size_t(i * 2)])), double(std::abs(fr[size_t(i)] - clean[size_t(i * 2 + 1)]))});
+            cleanTop = std::max({cleanTop, double(std::abs(clean[size_t(i * 2)])), double(std::abs(clean[size_t(i * 2 + 1)]))});
+            fixedTop = std::max({fixedTop, double(std::abs(fl[size_t(i)])), double(std::abs(fr[size_t(i)]))});
+        }
+        for (int sec : {1, 3, 5, 7, 9}) {
+            double d = 0;
+            for (int64_t i = int64_t(sec) * rate; i < int64_t(sec + 1) * rate; ++i)
+                d = std::max({d, double(std::abs(fl[size_t(i)] - clean[size_t(i * 2)])), double(std::abs(fr[size_t(i)] - clean[size_t(i * 2 + 1)]))});
+            std::printf("      left over at %d s: %.1f dBFS\n", sec, 20 * std::log10(d + 1e-12));
+        }
+        check(20 * std::log10(worst) < -30 && fixedTop < cleanTop * 1.05, "clicks: the sound under them is back (largest difference, dBFS)", 20 * std::log10(worst));
+        int top0 = 0;
+        for (int16_t v : rep->at(1)->peaks[1].data)
+            top0 = std::max(top0, std::abs(int(v)));
+        check(top0 / 32767.0 < cleanTop * 1.05, "clicks: gone from the drawn peaks too", top0 / 32767.0);
+        int64_t gone = 0;
+        const RepairsPtr less = removeRepairs(rep, cMap, {{1, {{0, int64_t(rate) * 4}}}}, &gone);
+        check(gone == 3 && less && less->at(1)->count() == 3 && !removeRepairs(rep, cMap, {{1, {{0, len}}}}, nullptr), "clicks: repairs taken back by range", double(gone));
+
+        std::vector<float> music(size_t(len * 2), 0.0f);
+        for (int64_t i = 0; i < len; ++i) {
+            const double t = double(i) / rate, in = std::fmod(t, 0.5);
+            const double knock = 0.8 * std::exp(-in * 400.0) * std::sin(2 * std::numbers::pi * 1800 * in); // a wood block
+            const double drum = std::fmod(t + 0.25, 1.0) < 0.2 ? 0.7 * std::exp(-std::fmod(t + 0.25, 1.0) * 30.0) * std::sin(2 * std::numbers::pi * 90 * std::fmod(t + 0.25, 1.0)) : 0;
+            const double square = (std::fmod(t * 110, 1.0) < 0.5 ? 0.2 : -0.2) * (t > 6 ? 1 : 0);
+            music[size_t(i * 2)] = float(knock + drum + 0.001 * std::sin(700 * t));
+            music[size_t(i * 2 + 1)] = float(square + drum);
+        }
+        auto srcM = load("noclicks.wav", music);
+        SourceMap mMap{{1, srcM}};
+        auto wrong = findClicks(RenderPlan(cClips, mMap, FadeShape::EqualPower), rate, 0, len);
+        for (const Click& c : wrong)
+            std::printf("      not a click? %.4f s ch%d  %zu samples  %.1f dBFS  score %.1f dB\n", double(c.at) / rate, c.patch.channel, c.patch.samples.size(), c.levelDb, c.scoreDb);
+        std::erase_if(wrong, [](const Click& c) { return c.scoreDb < clickScoreFor(5); });
+        check(wrong.empty(), "clicks: knocks, drums and square waves are left alone", double(wrong.size()));
+
+        // Speed: 3 minutes of stereo
+        {
+            std::vector<float> longer;
+            for (int i = 0; i < 15; ++i)
+                longer.insert(longer.end(), dirty.begin(), dirty.end());
+            auto srcL = load("clicks-long.wav", longer);
+            QElapsedTimer t;
+            t.start();
+            auto many = findClicks(RenderPlan(ClipList{Clip{1, 0, len * 15}}, SourceMap{{1, srcL}}, FadeShape::EqualPower), rate, 0, len * 15);
+            const double times = 180.0 / std::max(1e-3, t.elapsed() / 1000.0);
+            std::erase_if(many, [](const Click& c) { return c.scoreDb < clickScoreFor(5); });
+            std::printf("      %zu clicks in 3 minutes\n", many.size());
+            check(times > 60, "click search (times real time)", times);
+        }
+
+        // Level of L and R
+        auto trim = std::make_shared<ChainParams>();
+        trim->trimLDb = -6.0;
+        trim->trimRDb = 1.5;
+        trim->invertR = true;
+        int chs = 0;
+        const auto lv2 = renderRange(cplan, trim, rate, 48000, 48010, 0, &chs);
+        check(std::abs(lv2[0] - srcC->sample(48000, 0) * std::pow(10.f, -0.3f)) < 1e-5 && std::abs(lv2[1] + srcC->sample(48000, 1) * std::pow(10.f, 0.075f)) < 1e-5,
+              "level of L and R, with the polarity");
+
+        // Pan of L and R, each on its own
+        {
+            const auto at0 = [&](double pl, double pr, int out) {
+                auto p = std::make_shared<ChainParams>();
+                p->panL = pl;
+                p->panR = pr;
+                p->outChannels = out;
+                return renderRange(cplan, p, rate, 48100, 48101, 0, &chs);
+            };
+            const float l = srcC->sample(48100, 0), r = srcC->sample(48100, 1), h = std::sqrt(0.5f);
+            const auto same = [](float a, float b) { return std::abs(a - b) < 1e-6f; };
+            const auto def = at0(-100, 100, 2), lc = at0(0, 100, 2), rc = at0(-100, 0, 2), both = at0(0, 0, 2), swap = at0(100, -100, 2);
+            check(def[0] == l && def[1] == r, "pan: L left and R right is the source, bit for bit");
+            check(same(lc[0], l * h) && same(lc[1], r + l * h) && same(rc[0], l + r * h) && same(rc[1], r * h), "pan: L or R alone to the centre");
+            check(same(both[0], (l + r) * h) && same(both[1], both[0]) && swap[0] == r && swap[1] == l, "pan: both in the centre, and swapped");
+            check(at0(-100, 100, 1)[0] == at0(30, -70, 1)[0], "pan: no effect in 1CH");
+            const ChainParams back = chainParamsFromJson(QJsonObject{});
+            check(back.panL == -100 && back.panR == 100, "pan: projects without it open as L left, R right");
+        }
+
+        // L and R as two mono files, at another rate too (the pan is not used)
+        ExportJob job;
+        job.plan = std::make_shared<RenderPlan>(cplan);
+        auto centred = std::make_shared<ChainParams>();
+        centred->panL = centred->panR = 0;
+        job.params = centred;
+        job.projectRate = rate;
+        job.to = len;
+        WriteFormat wf;
+        wf.sampleFormat = SampleFormat::Float32;
+        WriteFormat w441 = wf;
+        w441.sampleRate = 44100;
+        const auto at = [&](const char* n) { return QDir(work).filePath(QLatin1String(n)); };
+        job.targets = {{at("split_L.wav"), wf, 0}, {at("split_R.wav"), wf, 1}, {at("split_R441.wav"), w441, 1}};
+        const ExportResult r = runExport(job, nullptr, nullptr);
+        AudioInfo il, ir, i441;
+        const auto l = readAll(at("split_L.wav"), &il), rr = readAll(at("split_R.wav"), &ir);
+        readAll(at("split_R441.wav"), &i441);
+        bool same = r.ok && il.channels == 1 && ir.channels == 1 && int64_t(l.size()) == len && int64_t(rr.size()) == len;
+        for (int64_t i = 0; same && i < len; ++i)
+            same = l[size_t(i)] == srcC->sample(i, 0) && rr[size_t(i)] == srcC->sample(i, 1);
+        check(same, "L and R written as two mono files, sample for sample");
+        check(i441.channels == 1 && std::abs(double(i441.frames) - 12 * 44100) < 4, "one channel, resampled", double(i441.frames));
     }
 
     // ---- 6. Parallel export = single pass, with every effect on

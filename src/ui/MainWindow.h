@@ -4,6 +4,7 @@
 #include "../audio/Player.h"
 #include "../core/Exporter.h"
 #include "../core/Project.h"
+#include "../dsp/Declick.h"
 
 #include <atomic>
 #include <functional>
@@ -38,8 +39,9 @@ public:
     bool importFiles(const QStringList& paths, bool ask = true);
     // Normalize the selection (or everything) to an average level; `limiter`: also turn the limiter on.
     bool normalizeAverageTo(bool lufs, double target, bool limiter);
-    // Finds momentary peaks and sets the compressor to catch them; returns the number found.
-    int autoCompFromPeaks();
+    // Clicks in the selection (or everything), at a sensitivity 1..10 and up to a length: takes them
+    // out of the waveform and returns how many places were repaired. The dialog does the same after a preview.
+    int declickWith(int sensitivity, double maxMs);
     bool exportTo(const std::vector<ExportTarget>& targets, bool selectionOnly, QString* report = nullptr);
     void newProjectWith(int rate, SampleFormat f, int channels);
     Project* project() { return m_project; }
@@ -75,6 +77,8 @@ private:
     bool saveAs();
     void importDialog();
     void exportDialog();
+    void exportSplitDialog(); // L and R as two mono files
+    QString suggestedExportName() const;
     void showSettings();
     void showShortcuts();
     void rebuildRecent();
@@ -99,6 +103,10 @@ private:
     bool runBusy(const QString& title, const std::function<void(std::atomic<int>& progress, std::atomic<bool>& cancel)>& work);
     // Normalize to an average level: the dialog, then normalizeAverageTo (tests call that directly).
     void normalizeAverage();
+    void declick();
+    std::vector<Click> scanClicks();
+    int applyClicks(const std::vector<Click>& clicks);
+    void removeClickRepairs(); // the selection (or everything) as it was recorded
     // DC offset of the selection (or the whole program), shown on the Channels tab.
     void measureDc();
     void learnNoise(bool fromSelection);
@@ -152,7 +160,7 @@ private:
     QAction *aNew, *aOpen, *aSave, *aSaveAs, *aImport, *aExport, *aQuit;
     QAction *aUndo, *aRedo, *aCut, *aCopy, *aPaste, *aDelete, *aSilence, *aTrim, *aSplit, *aSelAll, *aSelNone;
     QAction *aFadeIn, *aFadeOut, *aNoFades, *aXfade, *aGain, *aNormalize, *aNormalizeAvg;
-    QAction *aPeakComp, *aMeasureDc;
+    QAction *aDeclick, *aUndeclick, *aExportSplit, *aMeasureDc;
     QAction *aZoomIn, *aZoomOut, *aZoomFit, *aZoomSel;
     QAction *aPlay, *aLoop, *aHome, *aEnd;
     QAction *aStereo, *aMonoMix, *aMonoL, *aMonoR, *aInvL, *aInvR, *aInvM;

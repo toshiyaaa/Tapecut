@@ -7,6 +7,7 @@
 #include "app/Theme.h"
 #include "core/AudioFile.h"
 #include "dsp/Analysis.h"
+#include "dsp/Declick.h"
 #include "ui/Dialogs.h"
 #include "ui/EffectsPanel.h"
 #include "ui/MainWindow.h"
@@ -18,6 +19,8 @@
 #include <QApplication>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -64,13 +67,19 @@ static QString makeTone(const QString& path, int rate, int seconds)
             const double env = t < 1.0 ? 0.0 : 0.5 + 0.5 * std::sin(t * 2.1) * std::sin(t * 0.7);
             seed = seed * 1664525u + 1013904223u;
             const double noise = (double(seed >> 9) / double(1 << 23) - 0.5) * 0.01;
-            // three short knocks in quiet places (for the momentary peak finder)
+            // three short knocks (real sounds: click removal leaves them alone)
             double knock = 0;
             for (double at : {7.1, 15.7, 33.9})
                 if (t >= at && t < at + 0.006)
                     knock += 0.85 * std::exp(-(t - at) * 600.0) * std::sin(2 * M_PI * 1800 * (t - at));
-            buf[size_t(i) * 2] = float(env * 0.6 * std::sin(2 * M_PI * 220 * t) * std::sin(2 * M_PI * 3 * t) + noise + knock);
-            buf[size_t(i) * 2 + 1] = float(env * 0.5 * std::sin(2 * M_PI * 330 * t + 0.4) + noise + knock * 0.9);
+            // four electric clicks of 1 to 4 samples
+            const int at = t0 + i;
+            double click = 0;
+            for (int c : {rate * 5, rate * 23, rate * 29 + 100, rate * 36})
+                if (at >= c && at < c + 1 + (c / rate) % 4)
+                    click = (at - c) % 2 == 0 ? 0.9 : -0.7;
+            buf[size_t(i) * 2] = float(env * 0.6 * std::sin(2 * M_PI * 220 * t) * std::sin(2 * M_PI * 3 * t) + noise + knock + click);
+            buf[size_t(i) * 2 + 1] = float(env * 0.5 * std::sin(2 * M_PI * 330 * t + 0.4) + noise + knock * 0.9 + click * 0.8);
         }
         if (!w->write(buf.data(), rate))
             return w->error();
@@ -129,7 +138,7 @@ int main(int argc, char* argv[])
     const QString tag = lang + (dark ? QStringLiteral("-dark") : QStringLiteral("-light"));
 
     std::printf("step: tone\n");
-    const QString wav = QDir(dir).filePath(QStringLiteral("tone48.wav"));
+    const QString wav = QDir(dir).filePath(QStringLiteral("tone48c.wav"));
     if (!QFileInfo::exists(wav)) {
         const QString e = makeTone(wav, 48000, 40);
         CHECK(e.isEmpty());
@@ -236,19 +245,85 @@ int main(int argc, char* argv[])
         w.project()->undoStack()->undo();
         CHECK(w.project()->clips() == keep && !w.project()->params().limOn);
     }
-    // Momentary peaks set the compressor: the three knocks of the test tone
+    // Click removal: the four clicks of the test tone go, the knocks stay; undo, save and load
     {
         v->setSelection(0, 0);
-        const ChainParams keep = w.project()->params();
-        const int found = w.autoCompFromPeaks();
-        CHECK(found == 3);
-        CHECK(w.project()->params().compOn && w.waveform()->peakHintCount() == found);
-        CHECK(w.project()->params().compAttackMs < 1.0);
+        const auto topOf = [&](double from, double to) {
+            const int64_t a = int64_t(from * 48000), b = int64_t(to * 48000);
+            std::vector<float> L(size_t(b - a)), R(L.size());
+            w.project()->plan()->render(a, int(b - a), L.data(), R.data());
+            float t = 0;
+            for (float x : L) t = std::max(t, std::abs(x));
+            return t;
+        };
+        const auto clicks = findClicks(*w.project()->plan(), 48000, 0, w.project()->length());
+        for (const Click& c : clicks)
+            std::printf("  click %.3f s ch%d score %.1f\n", double(c.at) / 48000, c.patch.channel, c.scoreDb);
+        const float topBefore = topOf(20.9, 21.1); // 23.0 s in the file, after a 2 s cut
+        CHECK(topBefore > 0.8f);
+        {
+            QSettings().remove(QStringLiteral("declick"));
+            DeclickDialog d(clicks, 48000, &w);
+            CHECK(d.placeCount() == 4 && d.marks().size() == 4);
+            v->setClickMarks(d.marks());
+            CHECK(v->clickMarkCount() == 4);
+            d.show();
+            shot(&d, QDir(dir).filePath(QStringLiteral("dlg-declick-%1.png").arg(tag)));
+            const double start = v->viewStart(), fpp = v->framesPerPixel();
+            v->setView(21.0 * 48000 - 1500, 3000.0 / v->width());
+            shot(v, QDir(dir).filePath(QStringLiteral("click-before-%1.png").arg(tag)));
+            v->setClickMarks({});
+            CHECK(w.declickWith(5, 5.0) == 4);
+            shot(v, QDir(dir).filePath(QStringLiteral("click-after-%1.png").arg(tag)));
+            v->setView(start, fpp);
+        }
+        CHECK(topOf(20.9, 21.1) < 0.65f);
+        CHECK(w.declickWith(5, 5.0) == 0); // nothing left
+        const QString proj = QDir(dir).filePath(QStringLiteral("clicks.tapecut"));
+        QString err;
+        CHECK(w.project()->save(proj, &err));
+        {
+            Project probe;
+            std::vector<Project::FileSource> files;
+            CHECK(probe.load(proj, &files, &err));
+            probe.replaceSources(w.project()->sources());
+            std::vector<float> L1(48000), R1(48000), L2(48000), R2(48000);
+            probe.plan()->render(48000 * 205 / 10, 48000, L1.data(), R1.data());
+            w.project()->plan()->render(48000 * 205 / 10, 48000, L2.data(), R2.data());
+            CHECK(L1 == L2 && R1 == R2 && !probe.repairsDropped());
+        }
         w.project()->undoStack()->undo();
-        CHECK(w.project()->params().compOn == keep.compOn);
-        w.waveform()->setPeakHints({}); // not in the main picture
-        w.effects()->setPeakState(QString());
-        w.effects()->showTab(0);
+        CHECK(topOf(20.9, 21.1) == topBefore);
+        CHECK(!w.project()->repairs());
+    }
+    // Processing menu: fades, gain, normalize and click removal, no longer under Edit
+    {
+        const QList<QAction*> bar = w.menuBar()->actions();
+        CHECK(bar.size() == 9);
+        QMenu *edit = bar[1]->menu(), *proc = bar[5]->menu(); // between Channels and Effects
+        int items = 0;
+        for (QAction* a : proc->actions())
+            if (!a->isSeparator()) {
+                ++items;
+                CHECK(!edit->actions().contains(a));
+            }
+        CHECK(items == 8);
+        proc->popup(w.mapToGlobal(QPoint(120, 40)));
+        shot(proc, QDir(dir).filePath(QStringLiteral("menu-processing-%1.png").arg(tag)));
+        proc->close();
+        edit->popup(w.mapToGlobal(QPoint(60, 40)));
+        shot(edit, QDir(dir).filePath(QStringLiteral("menu-edit-%1.png").arg(tag)));
+        edit->close();
+    }
+    // Level of L and R: saved with the project
+    {
+        ChainParams p;
+        p.trimLDb = -1.5;
+        p.trimRDb = 2;
+        p.panL = -20;
+        p.panR = 35;
+        const ChainParams back = chainParamsFromJson(chainParamsToJson(p));
+        CHECK(back.trimLDb == -1.5 && back.trimRDb == 2 && back.panL == -20 && back.panR == 35);
     }
     v->setSelection(48000 * 20, 48000 * 26);
     v->setCursorFrame(48000 * 20);
@@ -288,6 +363,8 @@ int main(int argc, char* argv[])
         ChainParams p = w.project()->params();
         p.gateOn = p.compOn = p.limOn = p.eqOn = true;
         p.dcOn = p.deOn = p.drOn = true;
+        p.trimLDb = -1.5;
+        p.trimRDb = 0.5;
         p.eq[2].on = true;
         p.eq[2].gainDb = 4;
         w.project()->applyParams(QStringLiteral("test"), p);
@@ -299,21 +376,23 @@ int main(int argc, char* argv[])
             QApplication::processEvents(QEventLoop::AllEvents, 30);
         }
         CHECK(w.effects()->tabCount() == 7);
-        const auto keepSel = std::make_pair(v->selStart(), v->selEnd());
-        v->setSelection(0, 0);
-        const int compUndo = w.autoCompFromPeaks() > 0 ? 1 : 0; // the compressor page shows a result
-        CHECK(compUndo == 1);
-        v->setSelection(keepSel.first, keepSel.second);
         for (int tab = 0; tab < w.effects()->tabCount(); ++tab) {
             w.effects()->showTab(tab);
             shot(w.effects(), QDir(dir).filePath(QStringLiteral("fx%1-%2.png").arg(tab).arg(tag)));
         }
+        // 1CH: the pans rest in the centre; the 2CH settings come back
+        {
+            ChainParams m = w.project()->params();
+            m.outChannels = 1;
+            m.panL = -60;
+            w.project()->applyParams(QStringLiteral("test"), m);
+            w.effects()->showTab(0);
+            shot(w.effects(), QDir(dir).filePath(QStringLiteral("fx0-1ch-%1.png").arg(tag)));
+            CHECK(w.project()->params().panL == -60);
+            w.project()->undoStack()->undo();
+        }
         w.pauseMeterUpdates(false);
         w.effects()->setGainReduction(0, 0, 0, false);
-        for (int i = 0; i < compUndo; ++i)
-            w.project()->undoStack()->undo();
-        w.waveform()->setPeakHints({});
-        w.effects()->setPeakState(QString());
         w.project()->undoStack()->undo();
         CHECK(!w.project()->params().compOn);
     }
@@ -330,7 +409,7 @@ int main(int argc, char* argv[])
     }
     // Every help page exists in both languages
     for (const char* lang : {"en", "ja"})
-        for (const char* t : {"meters", "editing", "join", "markers", "media", "presets", "channels", "noise", "gate", "eq", "deesser", "comp", "limiter", "export", "start"}) {
+        for (const char* t : {"meters", "declick", "editing", "join", "markers", "media", "presets", "channels", "noise", "gate", "eq", "deesser", "comp", "limiter", "export", "start"}) {
             QFile f(QStringLiteral(":/help/%1/%2.html").arg(QLatin1String(lang), QLatin1String(t)));
             CHECK(f.open(QIODevice::ReadOnly) && f.size() > 200);
         }
@@ -403,6 +482,13 @@ int main(int argc, char* argv[])
         hideUserName(&d);
         d.show();
         shot(&d, QDir(dir).filePath(QStringLiteral("dlg-export-%1.png").arg(tag)));
+    }
+    {
+        ExportDialog d(&w, *w.project(), true, QStringLiteral("tone48_edit"), true);
+        CHECK(d.targets().size() == 2 && d.targets()[0].path.endsWith(QStringLiteral("tone48_edit_L.wav")) && d.targets()[1].only == 1);
+        hideUserName(&d);
+        d.show();
+        shot(&d, QDir(dir).filePath(QStringLiteral("dlg-split-%1.png").arg(tag)));
     }
     {
         SettingsDialog d(&w);

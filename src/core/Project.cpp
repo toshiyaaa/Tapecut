@@ -11,6 +11,9 @@
 #include <QSaveFile>
 #include <QUndoCommand>
 
+#include <cmath>
+#include <cstring>
+
 namespace tc {
 
 class StateCommand : public QUndoCommand {
@@ -92,6 +95,16 @@ void Project::replaceSources(const SourceMap& s)
     m_sources = s;
     for (const auto& [id, src] : m_sources)
         m_nextId = std::max(m_nextId, id + 1);
+    // Repairs from a project file fit only the same audio
+    if (m_state.repairs && !m_repairFrames.empty()) {
+        auto map = std::make_shared<RepairMap>(*m_state.repairs);
+        for (const auto& [id, frames] : m_repairFrames)
+            if (const SourcePtr src = source(id); src && src->frames != frames)
+                m_repairsDropped = map->erase(id) > 0 || m_repairsDropped;
+        m_state.repairs = map->empty() ? nullptr : RepairsPtr(map);
+        m_repairFrames.clear();
+    }
+    m_state.repairs = withPeaks(m_state.repairs, m_sources);
     rebuild();
     emit changed();
 }
@@ -109,7 +122,7 @@ static void sortMarkers(MarkerList& m)
 
 void Project::apply(const QString& text, const ClipList& clips, const ChainParams& params, int mergeKey)
 {
-    EditState after{clips, params, m_state.markers};
+    EditState after{clips, params, m_state.markers, m_state.repairs};
     if (clips != m_state.clips) {
         for (Marker& m : after.markers)
             m.at = remapPosition(m_state.clips, clips, m.at);
@@ -141,6 +154,13 @@ void Project::applyMarkers(const QString& text, MarkerList markers, int mergeKey
     m_undo.push(new StateCommand(this, text, m_state, std::move(after), mergeKey));
 }
 
+void Project::applyRepairs(const QString& text, const RepairsPtr& repairs)
+{
+    EditState after = m_state;
+    after.repairs = repairs;
+    m_undo.push(new StateCommand(this, text, m_state, std::move(after), -1));
+}
+
 void Project::setState(const EditState& s)
 {
     const bool channelsChanged = s.params.outChannels != m_state.params.outChannels;
@@ -162,7 +182,7 @@ void Project::setCrossfadeShape(FadeShape s)
 
 void Project::rebuild()
 {
-    m_plan = std::make_shared<RenderPlan>(m_state.clips, m_sources, m_xShape);
+    m_plan = std::make_shared<RenderPlan>(m_state.clips, m_sources, m_xShape, m_state.repairs);
     m_paramsPtr = std::make_shared<ChainParams>(m_state.params);
 }
 
@@ -176,6 +196,10 @@ QJsonObject chainParamsToJson(const ChainParams& p)
     o[u"invertL"] = p.invertL;
     o[u"invertR"] = p.invertR;
     o[u"invertMono"] = p.invertMono;
+    o[u"trimLDb"] = p.trimLDb;
+    o[u"trimRDb"] = p.trimRDb;
+    o[u"panL"] = p.panL;
+    o[u"panR"] = p.panR;
     o[u"dcOn"] = p.dcOn;
     o[u"dcHz"] = p.dcHz;
     o[u"drOn"] = p.drOn;
@@ -236,6 +260,10 @@ ChainParams chainParamsFromJson(const QJsonObject& o)
     p.invertL = b(u"invertL", false);
     p.invertR = b(u"invertR", false);
     p.invertMono = b(u"invertMono", false);
+    p.trimLDb = std::clamp(d(u"trimLDb", 0.0), -12.0, 12.0);
+    p.trimRDb = std::clamp(d(u"trimRDb", 0.0), -12.0, 12.0);
+    p.panL = std::clamp(d(u"panL", -100.0), -100.0, 100.0);
+    p.panR = std::clamp(d(u"panR", 100.0), -100.0, 100.0);
     p.dcOn = b(u"dcOn", false);
     p.dcHz = std::clamp(d(u"dcHz", p.dcHz), 1.0, 20.0);
     p.drOn = b(u"drOn", false);
@@ -325,6 +353,28 @@ bool Project::save(const QString& path, QString* error)
         markers.append(o);
     }
     root[u"markers"] = markers;
+    if (m_state.repairs) {
+        QJsonArray repairs;
+        for (const auto& [id, r] : *m_state.repairs) {
+            const SourcePtr src = source(id);
+            QJsonObject o;
+            o[u"source"] = id;
+            o[u"frames"] = qint64(src ? src->frames : 0);
+            QJsonArray list;
+            for (int c = 0; c < 2; ++c)
+                for (const RepairPatch& p : r->ch[c]) {
+                    QJsonObject q;
+                    q[u"channel"] = c;
+                    q[u"start"] = qint64(p.start);
+                    q[u"samples"] = QString::fromLatin1( // 32-bit float, little-endian
+                        QByteArray(reinterpret_cast<const char*>(p.samples.data()), qsizetype(p.samples.size() * 4)).toBase64());
+                    list.append(q);
+                }
+            o[u"patches"] = list;
+            repairs.append(o);
+        }
+        root[u"repairs"] = repairs;
+    }
     root[u"effects"] = chainParamsToJson(m_state.params);
 
     QSaveFile f(path);
@@ -398,6 +448,35 @@ bool Project::load(const QString& path, std::vector<FileSource>* files, QString*
         m_state.markers.push_back({std::max<int64_t>(0, o.value(u"at").toInteger()), o.value(u"name").toString()});
     }
     sortMarkers(m_state.markers);
+    m_state.repairs = nullptr;
+    m_repairFrames.clear();
+    m_repairsDropped = false;
+    auto repairs = std::make_shared<RepairMap>();
+    for (const QJsonValue& v : root.value(u"repairs").toArray()) {
+        const QJsonObject o = v.toObject();
+        std::map<int, std::vector<RepairPatch>> one;
+        const int id = o.value(u"source").toInt();
+        for (const QJsonValue& w : o.value(u"patches").toArray()) {
+            const QJsonObject q = w.toObject();
+            const QByteArray data = QByteArray::fromBase64(q.value(u"samples").toString().toLatin1());
+            RepairPatch p;
+            p.channel = q.value(u"channel").toInt() == 1 ? 1 : 0;
+            p.start = q.value(u"start").toInteger();
+            p.samples.resize(size_t(data.size() / 4));
+            std::memcpy(p.samples.data(), data.constData(), p.samples.size() * 4);
+            const bool sane = std::all_of(p.samples.begin(), p.samples.end(), [](float x) { return std::isfinite(x); });
+            if (p.start >= 0 && !p.samples.empty() && sane)
+                one[id].push_back(std::move(p));
+        }
+        if (one.empty())
+            continue;
+        const RepairsPtr r = addRepairs(nullptr, {}, one); // sorted and joined; the peaks come with the source
+        (*repairs)[id] = r->at(id);
+        if (const int64_t frames = o.value(u"frames").toInteger(); frames > 0)
+            m_repairFrames[id] = frames;
+    }
+    if (!repairs->empty())
+        m_state.repairs = repairs;
     m_state.params = chainParamsFromJson(root.value(u"effects").toObject());
     m_sources.clear();
     m_path = QFileInfo(path).absoluteFilePath();

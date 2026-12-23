@@ -108,6 +108,73 @@
         </message>
     </context>
     <context>
+        <name>tc::DeclickDialog</name>
+        <message>
+            <source>Remove clicks</source>
+            <translation>クリックノイズを除去</translation>
+        </message>
+        <message>
+            <source>Finds electric clicks and crackle — needle-like peaks that do not belong to the sound — and redraws only those few samples from the waveform on both sides.</source>
+            <translation>「プチッ」「パチッ」という電気的なノイズ（針のように飛び出した波形）を探し、その部分だけを前後の波形から描き直します。</translation>
+        </message>
+        <message>
+            <source>Sensitivity</source>
+            <translation>感度</translation>
+        </message>
+        <message>
+            <source>Anything longer is left alone.</source>
+            <translation>これより長いものには触りません。</translation>
+        </message>
+        <message>
+            <source>Longest click</source>
+            <translation>クリックの長さ（最大）</translation>
+        </message>
+        <message>
+            <source>Time</source>
+            <translation>時間</translation>
+        </message>
+        <message>
+            <source>Channel</source>
+            <translation>チャンネル</translation>
+        </message>
+        <message>
+            <source>Height</source>
+            <translation>高さ</translation>
+        </message>
+        <message>
+            <source>Length</source>
+            <translation>長さ</translation>
+        </message>
+        <message>
+            <source>Choose a line to see the place in the waveform. Clear its tick to leave it as it is.</source>
+            <translation>行を選ぶと、その場所を波形で表示します。残したいものはチェックを外してください。</translation>
+        </message>
+        <message>
+            <source>Remove</source>
+            <translation>除去</translation>
+        </message>
+        <message>
+            <source>only clear ones</source>
+            <translation>はっきりしたものだけ</translation>
+        </message>
+        <message>
+            <source>standard</source>
+            <translation>標準</translation>
+        </message>
+        <message>
+            <source>faint ones too</source>
+            <translation>小さなものまで</translation>
+        </message>
+        <message>
+            <source>Nothing to remove. Raise the sensitivity to find fainter clicks.</source>
+            <translation>取り除くものがありません。感度を上げると、小さなクリックも見つけます。</translation>
+        </message>
+        <message>
+            <source>%1 places will be repaired (red marks on the waveform).</source>
+            <translation>%1 か所を直します（波形の赤い印）。</translation>
+        </message>
+    </context>
+    <context>
         <name>tc::Dialogs</name>
         <message>
             <source>Cancel</source>
@@ -163,10 +230,6 @@
         <message>
             <source>1CH: the two channels are made into one (see “How”). L / R polarity is applied before that.</source>
             <translation>1CH：2 つのチャンネルを 1 つにします（「1CH の作り方」を参照）。L・R の位相反転はその前にかかります。</translation>
-        </message>
-        <message>
-            <source>2CH: left and right are kept. Use the buttons to turn a channel's polarity around.</source>
-            <translation>2CH：左右はそのままです。ボタンでチャンネルごとに位相を反転できます。</translation>
         </message>
         <message>
             <source>Noise profile: learned</source>
@@ -685,14 +748,6 @@
             <translation>選択範囲（なければ全体）のずれを、エフェクトの前で測ります。</translation>
         </message>
         <message>
-            <source>Find momentary peaks and set up</source>
-            <translation>一瞬のピークを見つけて設定</translation>
-        </message>
-        <message>
-            <source>Finds short, sudden peaks (a knock, a burst of a laugh, a plosive) in the selection or the whole program, and sets the compressor to catch only them.</source>
-            <translation>選択範囲（なければ全体）から、急に大きくなる短い音（たたく音、笑い声の頭、息が当たった音など）を探し、その音だけにかかるようにコンプレッサーを設定します。</translation>
-        </message>
-        <message>
             <source>De-esser on/off</source>
             <translation>ディエッサー オン・オフ</translation>
         </message>
@@ -747,6 +802,50 @@
         <message>
             <source>The limiter looks 1.5 ms ahead, so peaks never go above the ceiling. The master gain is applied before it. Dither removal comes last: where only dither or the last bits of noise remain, the output becomes true digital silence (and export adds no dither there).</source>
             <translation>リミッターは 1.5 ms 先を見るので、ピークが上限を超えることはありません。マスターゲインはその前にかかります。ディザー除去はいちばん最後で、ディザーや最後の数ビットのノイズしか残っていないところを、本当のデジタル無音にします（書き出しでもそこにはディザーを加えません）。</translation>
+        </message>
+        <message>
+            <source>L level</source>
+            <translation>L レベル</translation>
+        </message>
+        <message>
+            <source>Level of L</source>
+            <translation>L のレベル</translation>
+        </message>
+        <message>
+            <source>R level</source>
+            <translation>R レベル</translation>
+        </message>
+        <message>
+            <source>Level of R</source>
+            <translation>R のレベル</translation>
+        </message>
+        <message>
+            <source>Raises or lowers this channel alone, to even out L and R (Shift: fine, double-click: 0 dB)</source>
+            <translation>このチャンネルだけを上げ下げして、L と R の音量差をそろえます（Shift：細かく、ダブルクリック：0 dB）</translation>
+        </message>
+        <message>
+            <source>2CH: L and R are each heard where their pan points (usually L left, R right). The buttons turn a channel's polarity around.</source>
+            <translation>2CH：L と R は、それぞれのパンの位置から聞こえます（ふつうは L が左、R が右）。ボタンでチャンネルごとに位相を反転できます。</translation>
+        </message>
+        <message>
+            <source>L pan</source>
+            <translation>L パン</translation>
+        </message>
+        <message>
+            <source>Pan of L</source>
+            <translation>L のパン</translation>
+        </message>
+        <message>
+            <source>R pan</source>
+            <translation>R パン</translation>
+        </message>
+        <message>
+            <source>Pan of R</source>
+            <translation>R のパン</translation>
+        </message>
+        <message>
+            <source>Where this channel is heard, on its own: L100 left, C centre, R100 right. Double-click: back to its own side. Right-click: type −100 to 100. In 1CH both are in the centre.</source>
+            <translation>このチャンネルだけの聞こえる位置：L100 が左、C が中央、R100 が右。ダブルクリックで初期値に戻ります。右クリックで −100〜100 の数値を入力できます。1CH のときはどちらも中央です。</translation>
         </message>
     </context>
     <context>
@@ -854,6 +953,18 @@
 
 %1</translation>
         </message>
+        <message>
+            <source>Export L and R as two mono files</source>
+            <translation>L と R を別々のモノラルファイルに書き出す</translation>
+        </message>
+        <message>
+            <source>Two files of 1CH each: “%1_L” (left) and “%1_R” (right), with the effects as you hear them.</source>
+            <translation>1CH のファイルを 2 つ書き出します：「%1_L」（左）と「%1_R」（右）。エフェクトは聞こえているとおりにかかります。</translation>
+        </message>
+        <message>
+            <source>Each file is a mono MP3.</source>
+            <translation>それぞれモノラルの MP3 です。</translation>
+        </message>
     </context>
     <context>
         <name>tc::FileWriterBase</name>
@@ -950,6 +1061,10 @@
         <message>
             <source>De-esser</source>
             <translation>ディエッサー</translation>
+        </message>
+        <message>
+            <source>Removing clicks</source>
+            <translation>クリックノイズの除去</translation>
         </message>
     </context>
     <context>
@@ -1891,10 +2006,6 @@ Look for it?</source>
             <translation>DC オフセットを測る</translation>
         </message>
         <message>
-            <source>Find momentary peaks and set up the compressor</source>
-            <translation>一瞬のピークを見つけてコンプレッサーを設定</translation>
-        </message>
-        <message>
             <source>De-esser</source>
             <translation>ディエッサー</translation>
         </message>
@@ -1939,20 +2050,56 @@ Look for it?</source>
             <translation>ずれがあります。DC ノッチをオンにしてください。</translation>
         </message>
         <message>
-            <source>Looking for momentary peaks…</source>
-            <translation>一瞬のピークを探しています…</translation>
+            <source>Remove clicks…</source>
+            <translation>クリックノイズを除去…</translation>
         </message>
         <message>
-            <source>No momentary peaks were found: the compressor was not changed.</source>
-            <translation>一瞬のピークは見つかりませんでした。コンプレッサーは変えていません。</translation>
+            <source>Bring back the original waveform (undo click removal)</source>
+            <translation>元の波形に戻す（クリック除去の取り消し）</translation>
         </message>
         <message>
-            <source>Compressor: set from the peaks</source>
-            <translation>コンプレッサー：ピークから設定</translation>
+            <source>Export L and R as two mono files…</source>
+            <translation>L と R を別々のモノラルファイルに書き出す…</translation>
         </message>
         <message>
-            <source>%1 momentary peaks found (red marks on the waveform; the loudest %2 dBFS). Threshold %3 dB, ratio %4 : 1, attack 0.5 ms — play to check.</source>
-            <translation>一瞬のピークが %1 か所見つかりました（波形の赤い印。いちばん大きいもの %2 dBFS）。スレッショルド %3 dB、レシオ %4 : 1、アタック 0.5 ms にしました。再生して確かめてください。</translation>
+            <source>Opened %1. An audio file has changed since, so its click removal was left out.</source>
+            <translation>%1 を開きました。音声ファイルが前と変わっているため、そのファイルのクリック除去は外しました。</translation>
+        </message>
+        <message>
+            <source>Looking for clicks…</source>
+            <translation>クリックノイズを探しています…</translation>
+        </message>
+        <message>
+            <source>Remove clicks</source>
+            <translation>クリックノイズを除去</translation>
+        </message>
+        <message>
+            <source>Clicks removed: %1. The audio file itself is not changed.</source>
+            <translation>クリックノイズを %1 か所取り除きました。元の音声ファイルは変わりません。</translation>
+        </message>
+        <message>
+            <source>No clicks were found.</source>
+            <translation>クリックノイズは見つかりませんでした。</translation>
+        </message>
+        <message>
+            <source>There is no removed click here.</source>
+            <translation>ここには、取り除いたクリックノイズはありません。</translation>
+        </message>
+        <message>
+            <source>Bring back the original waveform</source>
+            <translation>元の波形に戻す</translation>
+        </message>
+        <message>
+            <source>The original waveform is back in this range.</source>
+            <translation>この範囲を元の波形に戻しました。</translation>
+        </message>
+        <message>
+            <source>P&amp;rocessing</source>
+            <translation>プロセッシング(&amp;R)</translation>
+        </message>
+        <message>
+            <source>Processing</source>
+            <translation>プロセッシング</translation>
         </message>
     </context>
     <context>
